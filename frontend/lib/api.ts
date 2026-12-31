@@ -39,7 +39,7 @@ export function useLive(on: boolean) {
         const s = await get("/api/state", 8000); if (dead) return;
         if (app && s.app && s.app !== app) { location.reload(); return; }
         app = s.app || app; bad = 0; setState(s); setConn("live"); setNote("");
-      } catch (e: Any) { if (dead) return; bad++; if (bad > 1) setConn("lost"); setNote(e instanceof ApiError ? e.message : "The bot is not running, or its window was closed"); }
+      } catch (e: Any) { if (dead) return; bad++; if (bad > 1) setConn("lost"); setNote(e instanceof ApiError ? e.message : (["localhost", "127.0.0.1"].includes(location.hostname) ? "The bot is not running, or its window was closed" : "This phone cannot reach the bot. It may be off, or the private connection may be switched off on this device")); }
       t = setTimeout(tick, bad ? Math.min(1000 * bad, 5000) : 1000);
     };
     const wake = () => { if (!document.hidden) { clearTimeout(t); tick(); } };
