@@ -41,6 +41,10 @@ jobs:
           export ALPHA2_REPO=file://$PWD ALPHA2_REF=ci-test ALPHA2_SITE=localhost ALPHA2_TEST_TLS=1
           sudo -E bash deploy/server.sh | sed -E 's/(Password: +)[A-Za-z0-9_-]{12}/\1(hidden)/'
           sudo -E bash deploy/server.sh | tee /tmp/second; grep -q "Password: unchanged" /tmp/second
+      - name: Certificate settings for a bare IP address are valid
+        run: |
+          printf 'https://203.0.113.7 {\n\ttls {\n\t\tissuer acme {\n\t\t\tprofile shortlived\n\t\t}\n\t}\n\treverse_proxy 127.0.0.1:8420\n}\n' > /tmp/Caddyfile
+          caddy version; caddy validate --config /tmp/Caddyfile --adapter caddyfile 2>&1 | tail -1 | grep "Valid configuration"
       - name: Sign-in, restart after a crash, backup, firewall
         run: |
           pw=$(sudo alpha2-password); echo "::add-mask::$pw"
