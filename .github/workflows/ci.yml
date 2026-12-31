@@ -53,6 +53,16 @@ jobs:
           sudo systemctl kill -s KILL alpha2; sleep 45; for i in $(seq 40); do curl -sk https://localhost/api/health | grep '"stage":"scanning"' && break; sleep 3; done; curl -sk https://localhost/api/health | grep '"stage":"scanning"'
           sudo systemctl start alpha2-backup; sudo find /var/backups/alpha2 -name '*.db' | tee /dev/stderr | grep -c alpha2.db
           sudo ufw status | grep -q 443; sudo journalctl -u alpha2 --no-pager | grep -ci traceback && exit 1 || true
+      - name: Update from a repository that only a key can read
+        run: |
+          sudo useradd -m -s /bin/bash priv; sudo git clone -q --bare . /home/priv/r.git; sudo git -C /home/priv/r.git branch -f main ci-test; sudo chown -R priv /home/priv/r.git
+          sudo systemctl start ssh; export ALPHA2_SSH_REPO=priv@localhost:r.git
+          sudo -E alpha2-private | tee /tmp/ask; grep -q "ssh-ed25519" /tmp/ask
+          grep ssh-ed25519 /tmp/ask | sudo -u priv sh -c 'mkdir -m 700 ~priv/.ssh; cat > ~priv/.ssh/authorized_keys; chmod 600 ~priv/.ssh/authorized_keys'
+          sudo -E alpha2-private | grep Connected
+          sudo -u priv git -C /home/priv/r.git -c user.name=t -c user.email=t@t commit-tree -p main -m next 'main^{tree}' | xargs sudo -u priv git -C /home/priv/r.git update-ref refs/heads/main
+          sudo ALPHA2_SITE=localhost ALPHA2_TEST_TLS=1 alpha2-update | grep "running and reading"
+          test "$(sudo git -C /opt/alpha-2 rev-parse HEAD)" = "$(sudo git --git-dir=/home/priv/r.git rev-parse main)"
       - if: failure()
         run: sudo journalctl -u alpha2 -u caddy --no-pager -n 60 | grep -vi password
   windows:

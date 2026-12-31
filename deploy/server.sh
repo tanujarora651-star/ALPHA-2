@@ -83,10 +83,31 @@ cd $APP/backend && exec sudo -u alpha2 PYTHONDONTWRITEBYTECODE=1 $PY -m alpha2 -
 U
 cat > /usr/local/bin/alpha2-update <<U
 #!/bin/sh
-# Installs the newest version from GitHub. The account and password stay.
-curl -fsSL https://raw.githubusercontent.com/tanujarora651-star/ALPHA-2/main/deploy/server.sh | sudo bash
+# Installs the newest version from GitHub. The account and password stay. Works for a private repository after alpha2-private.
+set -e
+git -C $APP fetch -q origin main
+git -C $APP show FETCH_HEAD:deploy/server.sh > /run/alpha2-server.sh
+exec bash /run/alpha2-server.sh
 U
-chmod 755 /usr/local/bin/alpha2-password /usr/local/bin/alpha2-update
+cat > /usr/local/bin/alpha2-private <<'U'
+#!/bin/sh
+# Gives this server its own read-only key, so updates keep working when the GitHub repository is private.
+set -e
+APP=/opt/alpha-2 KEY=/root/.ssh/alpha2_deploy
+REPO=${ALPHA2_SSH_REPO:-git@github.com:tanujarora651-star/ALPHA-2.git}
+mkdir -p -m 700 /root/.ssh
+[ -f $KEY ] || ssh-keygen -q -t ed25519 -N "" -C "alpha2-server" -f $KEY
+export GIT_SSH_COMMAND="ssh -i $KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+if git ls-remote -q "$REPO" HEAD >/dev/null 2>&1; then
+  git -C $APP remote set-url origin "$REPO"; git -C $APP config core.sshCommand "$GIT_SSH_COMMAND"
+  echo "Connected. You can make the repository private now. Updates keep working."
+else
+  echo "1. Open https://github.com/tanujarora651-star/ALPHA-2/settings/keys/new"
+  echo "2. Title: ALPHA 2 server. Leave 'Allow write access' off. Paste this key:"; echo; cat $KEY.pub; echo
+  echo "3. Press 'Add key', then run alpha2-private again."
+fi
+U
+chmod 755 /usr/local/bin/alpha2-password /usr/local/bin/alpha2-update /usr/local/bin/alpha2-private
 
 NEW=""
 [ -f $DATA/live/alpha2.db ] || NEW=$(alpha2-password | tail -1)

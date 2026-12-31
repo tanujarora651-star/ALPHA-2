@@ -12,6 +12,22 @@ On a fresh Ubuntu 24.04 server with 1 GB of memory, as root:
 
 It installs a service that restarts after crashes and reboots, a firewall (only SSH, 80 and 443), HTTPS through Caddy, and a daily checked copy of the account in `/var/backups/alpha2` (14 days, on the same disk). It prints the address and the password once. `alpha2-password` makes a new password, `alpha2-update` installs the newest version, `journalctl -u alpha2` shows the log.
 
+### With a private repository
+
+Already installed: run `alpha2-private`, add the key it shows as a read-only deploy key on GitHub, run it again, then make the repository private.
+
+New server while the repository is private, as root. The first block shows a key to add at `Settings > Deploy keys` without write access; run the second block after that.
+
+```
+mkdir -p -m 700 /root/.ssh; ssh-keygen -q -t ed25519 -N "" -C alpha2-server -f /root/.ssh/alpha2_deploy; cat /root/.ssh/alpha2_deploy.pub
+```
+```
+apt-get update -qq; apt-get install -yqq git
+export GIT_SSH_COMMAND="ssh -i /root/.ssh/alpha2_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+git clone -q git@github.com:tanujarora651-star/ALPHA-2.git /opt/alpha-2
+git -C /opt/alpha-2 config core.sshCommand "$GIT_SSH_COMMAND"; bash /opt/alpha-2/deploy/server.sh
+```
+
 ## Your own setup
 
 Before you open it to the internet, put a reverse proxy with HTTPS in front (Caddy or Nginx) that sets `X-Forwarded-Proto`. Phones can only install the app over HTTPS. Do not expose port 8420 directly.
