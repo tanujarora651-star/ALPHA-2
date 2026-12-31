@@ -16,15 +16,18 @@ Version 0.1.0, 31 December 2026. This is a first working slice of the full direc
 | Paper trading equals backtest | Same signals through both, within 0.02R |
 | Live prices | Ran on Binance public spot data with a Coinbase cross-check, including two forced kills |
 | Emergency stop, pause, limits | Automated tests, and clicked in a real browser against the live bot |
-| App | 12 screens at phone and desktop size |
+| App | 13 screens at phone and desktop size |
+| Scalp and intraday signals | No look-ahead on 1m, 3m, 5m and 15m; the live desk matches the backtest trade for trade; faults, restarts and duplicates; used in a browser at iPhone and desktop size on live spot prices |
 | Docker image and Windows start script | Started on GitHub's machines, where the bot reached live prices |
-| Automated test suite | 93 tests, also run on GitHub for every push |
+| Automated test suite | 131 tests, also run on GitHub for every push |
 
 ## Built but not proven
 
 - **Binance futures live feed.** It started and read closes on the owner's Windows PC on 31 December 2026. It has not yet run for days, and Binance refuses the build server's location (error 451).
 - **Long live paper trading.** The live feed has run for minutes, not weeks. Six weeks of recorded futures data (15 November to 29 December 2026) were played through the full bot in two parts. The main account made no trades. The challenger closed 9, too few to judge. Six of them also exist in the backtest and match it within 0.01R. In the other three, the backtest was already holding a trade that the bot had rejected or not seen.
 - **Installing on a real iPhone or Android phone.** Checked only at phone size in desktop Chrome.
+
+- **Scalp and intraday setups.** All lost money in the history test. Live paper recording works but has only just started. The desk has run on Binance spot prices, not yet on the futures feed.
 
 ## Not built
 
@@ -44,4 +47,4 @@ Version 0.1.0, 31 December 2026. This is a first working slice of the full direc
 
 - SQLite instead of PostgreSQL, TimescaleDB and Redis. One process and four markets do not need them, and it runs on Windows without setup.
 - The name is ALPHA 2, as requested, instead of ALPHA TERMINAL.
-- The app has 12 screens instead of 15. News and Quantum Lab are left out because they would be empty, and the journal sits inside Positions.
+- The app has 13 screens instead of 15. News and Quantum Lab are left out because they would be empty, and the journal sits inside Positions.

@@ -6,6 +6,8 @@ from .api import make_app, set_password
 from .db import DB
 from .engine import Engine
 from .feeds import BinanceFeed, ReplayFeed
+from .signals.desk import Desk, agreement
+from .signals.feed import MinuteFeed
 
 HERE = Path(__file__).resolve().parents[2]
 p = argparse.ArgumentParser(prog="alpha2")
@@ -15,6 +17,7 @@ p.add_argument("--end", help="replay end date")
 p.add_argument("--delay", type=float, default=1.0, help="replay seconds per 5m bar")
 p.add_argument("--venue", default="auto", choices=["auto", "futures", "spot"])
 p.add_argument("--cash", type=float, default=10_000, help="paper balance for a new account")
+p.add_argument("--no-signals", action="store_true", help="run without the scalp and intraday signals desk")
 p.add_argument("--reset-password", action="store_true", help="make a new app password, show it once and sign everyone out")
 p.add_argument("--new-password", action="store_true", help="like --reset-password, but only prints the password; works while the bot runs")
 p.add_argument("--host", default="127.0.0.1")
@@ -35,4 +38,8 @@ load = lambda n: json.loads((HERE / "research" / n).read_text())
 eng = Engine(data / ("replay" if a.replay else "live"), load("registry.json"), load("oracle.json"), feed, a.cash, load("events.json")["events"])
 if a.reset_password:
     eng.db.x("DELETE FROM kv WHERE k IN ('password', 'sessions')")
-uvicorn.run(make_app(eng, HERE / "frontend" / "out", os.environ.get("ALPHA2_PASSWORD")), host=a.host, port=a.port, log_level="warning", workers=1)
+desk, why = None, "The signals desk needs live 1-minute data. This replay holds only 5-minute candles" if a.replay else "The signals desk is switched off"
+if not a.replay and not a.no_signals:
+    desk = Desk(data / "live", load("signals.json"), MinuteFeed(venue=a.venue))
+    desk.peer = agreement(eng, desk)
+uvicorn.run(make_app(eng, HERE / "frontend" / "out", os.environ.get("ALPHA2_PASSWORD"), desk, why), host=a.host, port=a.port, log_level="warning", workers=1)

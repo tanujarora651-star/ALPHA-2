@@ -27,6 +27,7 @@ To watch recorded data instead (after the download step in the research guide): 
 | `backend/alpha2/feeds.py`, `archive.py`, `integrity.py` | Live, replay and historical data, and quality checks |
 | `features.py`, `regime.py`, `brains.py`, `oracle.py` | Analysis and forecasts |
 | `strategies.py`, `simulate.py`, `research.py`, `ml.py` | Strategies and their validation |
+| `signals/` | Scalp and intraday setups on 1-minute data: rules, backtest, live paper recording and the leverage calculator. Read-only, with its own database; `--no-signals` turns it off |
 | `adversary.py`, `shield.py` | Trade review and the risk engine |
 | `exchange.py`, `oms.py`, `position.py` | Paper exchange, orders and exits |
 | `engine.py`, `api.py`, `db.py` | Main loop, API and journal |

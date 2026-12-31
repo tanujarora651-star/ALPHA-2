@@ -50,6 +50,7 @@ Before you open it to the internet, put a reverse proxy with HTTPS in front (Cad
 | No reply to an order | The order is looked up by its ID and never resent blindly |
 | Stop order fails | The position is closed at once and entries are blocked |
 | No connection at start | It keeps trying and shows the reason in the app |
+| Signals desk fault | Only the Signals screen stops. It says why and starts again by itself. The bot is not affected |
 | Engine error | Entries are blocked until restart. Existing stops stay |
 
 Back up with `sqlite3 data/live/alpha2.db ".backup backup.db"`, and the same for the two `exchange_*.db` files. The server install does this every day (see below).

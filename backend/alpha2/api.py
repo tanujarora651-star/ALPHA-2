@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from . import setups, shield
 from .config import SYMBOLS
 from .engine import Engine
+from .signals import api as signals_api
 
 COOKIE, TTL = "alpha2_session", 7 * 86400
 CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
@@ -34,7 +35,7 @@ def set_password(db, pw):
     db.put("password", {"salt": salt.hex(), "hash": h.hex()})
 
 
-def make_app(eng: Engine, web: Path | None = None, password: str | None = None) -> FastAPI:
+def make_app(eng: Engine, web: Path | None = None, password: str | None = None, desk=None, desk_why: str = "The signals desk is switched off") -> FastAPI:
     if password:
         set_password(eng.db, password)
     elif not eng.db.get("password"):
@@ -48,8 +49,10 @@ def make_app(eng: Engine, web: Path | None = None, password: str | None = None) 
     @asynccontextmanager
     async def life(app):
         task = asyncio.create_task(guarded())
+        side = asyncio.create_task(desk.run()) if desk and desk.feed else None      # separate: a desk fault never reaches the engine
         yield
         task.cancel()
+        side and side.cancel()
         eng.db.drop_lease()
 
     async def guarded():
@@ -279,6 +282,8 @@ def make_app(eng: Engine, web: Path | None = None, password: str | None = None) 
     @app.post("/api/limits", dependencies=R)
     async def limits(body: dict = Body(...)):
         return await act(eng.set_limits, body)
+
+    signals_api.add(app, desk, desk_why, A, clean)
 
     if web and web.exists():
         rootp = web.resolve()
