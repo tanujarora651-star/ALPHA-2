@@ -1,1 +1,2 @@
 frontend/out/** -text linguist-generated
+*.cmd text eol=crlf

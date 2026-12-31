@@ -1,5 +1,5 @@
 // Caches the app shell only. Account and market data always come from the network.
-const C = "alpha2-shell-v1";
+const C = "alpha2-shell-v2";
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(C).then((c) => c.add("/"))); });
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x !== C).map((x) => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {

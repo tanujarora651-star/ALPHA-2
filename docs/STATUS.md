@@ -18,7 +18,7 @@ Version 0.1.0, 31 December 2026. This is a first working slice of the full direc
 | Emergency stop, pause, limits | Automated tests, and clicked in a real browser against the live bot |
 | App | 12 screens at phone and desktop size |
 | Docker image and Windows start script | Started on GitHub's machines, where the bot reached live prices |
-| Automated test suite | 79 tests, also run on GitHub for every push |
+| Automated test suite | 93 tests, also run on GitHub for every push |
 
 ## Built but not proven
 

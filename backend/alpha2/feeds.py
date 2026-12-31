@@ -2,6 +2,7 @@
   ("quote", symbol, bid, ask, ts_ms, extra)   ("range", symbol, open, high, low, ts_ms)
   ("bar", symbol, open_ts, bar, step_exchange) ("funding", symbol, ts, rate)
   ("metrics", symbol, frame)  ("bad", symbol, why)  ("evaluate", close_ts)
+  ("forming", symbol, ts, (o, h, l, c, v)): the unfinished 5m candle, for display only
 """
 from __future__ import annotations
 import asyncio, json, random, time
@@ -305,7 +306,10 @@ class BinanceFeed:
                     elif kind == "forceOrder":
                         o = d["o"]
                         self.liqs = (self.liqs + [{"ts": o["T"], "symbol": s, "side": "long" if o["S"] == "SELL" else "short", "price": float(o["ap"]), "usd": float(o["ap"]) * float(o["q"])}])[-200:]
-                    elif kind.startswith("kline") and d["k"]["x"]:
+                    elif kind.startswith("kline") and not d["k"]["x"]:
+                        k = d["k"]
+                        yield ("forming", s, pd.Timestamp(k["t"], unit="ms", tz="UTC"), tuple(float(k[x]) for x in ("o", "h", "l", "c", "v")))
+                    elif kind.startswith("kline"):
                         k = d["k"]
                         ts = pd.Timestamp(k["t"], unit="ms", tz="UTC")
                         if ts == self.last_bar[s] + B5:

@@ -5,8 +5,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 import numpy as np, pandas as pd
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from . import shield
+from fastapi.responses import FileResponse, JSONResponse
+from . import setups, shield
 from .config import SYMBOLS
 from .engine import Engine
 
@@ -42,6 +42,8 @@ def make_app(eng: Engine, web: Path | None = None, password: str | None = None) 
         set_password(eng.db, pw)
         print(f"\n  ALPHA 2 password (shown once): {pw}\n", flush=True)
     fails: list[float] = []
+    page = web / "index.html" if web else None
+    build = hashlib.sha256(page.read_bytes()).hexdigest()[:12] if page and page.exists() else ""     # an open page reloads itself after an update
 
     @asynccontextmanager
     async def life(app):
@@ -127,26 +129,11 @@ def make_app(eng: Engine, web: Path | None = None, password: str | None = None) 
 
     @app.get("/api/state", dependencies=R)
     async def state():
-        return clean(eng.snapshot())
+        return {**clean(eng.snapshot()), "app": build}
 
-    @app.get("/api/stream", dependencies=R)
-    async def stream(req: Request):
-        q: asyncio.Queue = asyncio.Queue(maxsize=200)
-        eng.listeners.add(q)
-
-        async def gen():
-            try:
-                while not await req.is_disconnected():
-                    yield f"event: state\ndata: {json.dumps(clean(eng.snapshot()))}\n\n"
-                    end = time.time() + 2
-                    while (left := end - time.time()) > 0:
-                        try:
-                            yield f"event: log\ndata: {json.dumps(clean(await asyncio.wait_for(q.get(), left)))}\n\n"
-                        except asyncio.TimeoutError:
-                            break
-            finally:
-                eng.listeners.discard(q)
-        return StreamingResponse(gen(), media_type="text/event-stream", headers={"X-Accel-Buffering": "no"})
+    @app.get("/api/setups", dependencies=R)
+    async def setup(s: str = Depends(sym)):
+        return clean(setups.latest(eng, s))
 
     @app.get("/api/engines", dependencies=R)
     async def engines(s: str = Depends(sym)):
@@ -165,9 +152,10 @@ def make_app(eng: Engine, web: Path | None = None, password: str | None = None) 
         from . import features
         if tf not in ("5m", "15m", "1h", "4h"):
             raise HTTPException(400, "timeframe")
-        f = (eng.F[s, tf] if tf in ("1h", "4h") else features.build(eng.bars[s].iloc[-3000 if tf == "5m" else -6000:], tf)).iloc[-400:]
-        t = (f.index.as_unit("s").asi8).tolist()
-        col = lambda k: [[a, b] for a, b in zip(t, f[k].tolist()) if b == b]
+        f = (eng.F[s, tf] if tf in ("1h", "4h") else features.build(eng.bars[s].iloc[-3000 if tf == "5m" else -12000:], tf))
+        g, f = f.iloc[-1000:], f.iloc[-400:]                    # long history to scroll through; structure from the recent part
+        t, tg = f.index.as_unit("s").asi8.tolist(), g.index.as_unit("s").asi8.tolist()
+        col = lambda k: [[a, b] for a, b in zip(tg, g[k].tolist()) if b == b]
         zones, end = [], t[-1]
         for kind, new, a, b in (("fvg", "fvg_new", ("fvg_up_bot", "fvg_up_top"), ("fvg_dn_bot", "fvg_dn_top")), ("ob", "ob_new", ("ob_up_bot", "ob_up_top"), ("ob_dn_bot", "ob_dn_top"))):
             for i in np.flatnonzero(f[new].to_numpy())[-14:]:
@@ -186,8 +174,8 @@ def make_app(eng: Engine, web: Path | None = None, password: str | None = None) 
         r = f.iloc[-1]
         marks = [{"book": x["book"], **{k: json.loads(x["body"]).get(k) for k in ("side", "entry", "exit_price", "stop", "tps", "opened", "closed", "status", "strategy", "net_r")}}
                  for x in eng.db.rows("SELECT book, body FROM trades WHERE symbol=? AND status IN ('OPEN','CLOSED') ORDER BY opened DESC LIMIT 30", s)]
-        return clean({"symbol": s, "tf": tf, "candles": [[a, *v] for a, v in zip(t, f[["open", "high", "low", "close", "volume"]].to_numpy().tolist())],
-                      "ema50": col("ema50"), "ema200": col("ema200"), "vwap": col("vwap"), "cvd": [[a, b] for a, b in zip(t, f.delta.fillna(0).cumsum().tolist())], "zones": zones,
+        return clean({"symbol": s, "tf": tf, "candles": [[a, *v] for a, v in zip(tg, g[["open", "high", "low", "close", "volume"]].to_numpy().tolist())],
+                      "ema50": col("ema50"), "ema200": col("ema200"), "vwap": col("vwap"), "cvd": [[a, b] for a, b in zip(tg, g.delta.fillna(0).cumsum().tolist())], "zones": zones,
                       "profile": {"edges": e.tolist(), "vol": h.tolist(), "poc": float((e[poc] + e[poc + 1]) / 2), "vah": float(e[hi + 1]), "val": float(e[lo])},
                       "breaks": [[a, int(b), int(c)] for a, b, c in zip(t, f.bos.tolist(), f.choch.tolist()) if b][-20:], "levels": {"swing_high": r.swing_high, "swing_low": r.swing_low, "high50": r.hh50, "low50": r.ll50}, "trades": marks})
 

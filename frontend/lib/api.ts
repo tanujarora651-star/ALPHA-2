@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Any = any;
@@ -13,7 +13,7 @@ async function read(r: Response) {
   }
   return j;
 }
-export const get = (p: string) => fetch(p, { credentials: "same-origin" }).then(read);
+export const get = (p: string, ms = 20000) => fetch(p, { credentials: "same-origin", signal: AbortSignal.timeout(ms) }).then(read);
 export const post = (p: string, b: object = {}) =>
   fetch(p, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "x-alpha2": "1" }, body: JSON.stringify(b) }).then(read);
 
@@ -26,29 +26,27 @@ export function useApi(path: string | null, every = 0) {
 }
 
 export type Conn = "connecting" | "live" | "lost";
+/** Asks for the bot's state every second. Plain requests get through antivirus scanners and proxies that hold back streams. */
 export function useLive(on: boolean) {
   const [state, setState] = useState<Any>(null);
-  const [log, setLog] = useState<Any[]>([]);
   const [conn, setConn] = useState<Conn>("connecting");
   const [note, setNote] = useState("");
-  const seen = useRef(false);
   useEffect(() => {
     if (!on) return;
-    let es: EventSource | null = null, t: ReturnType<typeof setTimeout>, wait = 1000, dead = false, last = Date.now();
-    const again = () => { es?.close(); if (dead) return; setConn("lost"); get("/api/state").then(() => setNote(""), (e) => setNote(e.message)); clearTimeout(t); t = setTimeout(open, wait); wait = Math.min(wait * 2, 15000); };
-    const open = () => {
-      es = new EventSource("/api/stream");
-      es.addEventListener("state", (m) => {
-        const s = JSON.parse((m as MessageEvent).data); last = Date.now(); wait = 1000; setConn("live"); setNote(""); setState(s);
-        if (!seen.current) { seen.current = true; setLog(s.log.slice().reverse()); }
-      });
-      es.addEventListener("log", (m) => setLog((l) => [JSON.parse((m as MessageEvent).data), ...l].slice(0, 200)));
-      es.onerror = again;
+    let t: ReturnType<typeof setTimeout>, dead = false, bad = 0, app = "";
+    const tick = async () => {
+      try {
+        const s = await get("/api/state", 8000); if (dead) return;
+        if (app && s.app && s.app !== app) { location.reload(); return; }
+        app = s.app || app; bad = 0; setState(s); setConn("live"); setNote("");
+      } catch (e: Any) { if (dead) return; bad++; if (bad > 1) setConn("lost"); setNote(e instanceof ApiError ? e.message : "The bot is not running, or its window was closed"); }
+      t = setTimeout(tick, bad ? Math.min(1000 * bad, 5000) : 1000);
     };
-    open();
-    const w = setInterval(() => { if (Date.now() - last > 12000) { last = Date.now(); again(); } }, 4000);
-    return () => { dead = true; es?.close(); clearTimeout(t); clearInterval(w); };
+    const wake = () => { if (!document.hidden) { clearTimeout(t); tick(); } };
+    tick(); document.addEventListener("visibilitychange", wake);
+    return () => { dead = true; clearTimeout(t); document.removeEventListener("visibilitychange", wake); };
   }, [on]);
+  const log = useMemo<Any[]>(() => (state ? state.log.slice().reverse() : []), [state]);
   return { state, setState, log, conn, note };
 }
 

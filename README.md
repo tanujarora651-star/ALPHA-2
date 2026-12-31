@@ -6,7 +6,7 @@ An autonomous trading research and paper-trading system for BTC, ETH, SOL and BN
 
 ## Run it
 
-**Windows:** install [Python 3.13](https://www.python.org/downloads/), then run `powershell -ExecutionPolicy Bypass -File start.ps1`. The password is printed once in the window. If you lose it, close the bot and run `start.ps1 --reset-password`.
+**Windows:** install [Python 3.13](https://www.python.org/downloads/), then open `Start ALPHA 2.cmd`. Keep its window open (minimised is fine): closing it stops the bot. The password is printed once in the window. If you lose it, close the bot and run `start.ps1 --reset-password`.
 
 **Docker:** put `ALPHA2_PASSWORD=...` in a `.env` file, then run `docker compose up -d --build`.
 

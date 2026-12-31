@@ -72,7 +72,8 @@ class Engine:
         self.quality = {s: {"ok": False, "issue": "no data yet", "good": 0} for s in SYMBOLS}
         self.quote, self.pending = {}, {}
         self.now, self.last_eval = 0, 0
-        self.log, self.listeners = deque(maxlen=300), set()
+        self.log = deque(maxlen=300)
+        self.forming: dict = {}                     # unfinished 5m candle per market, shown on the chart, never analysed
         self.retry_s, self.start_error = 3.0, ""
         self.stage, self.counts = "starting", {"bars": 0, "evaluations": 0, "candidates": 0, "approved": 0, "rejected": 0, "waiting": 0}
         self.lat = deque(maxlen=200)
@@ -93,10 +94,6 @@ class Engine:
     def emit(self, kind, text, **kw):
         e = {"ts": self.now or int(time.time() * 1000), "wall": int(time.time() * 1000), "kind": kind, "text": text, **kw}
         self.log.append(e)
-        for q in list(self.listeners):
-            if q.full():
-                q.get_nowait()
-            q.put_nowait(e)
 
     def set_stage(self, stage, text, **kw):
         self.stage = stage
@@ -194,6 +191,8 @@ class Engine:
             self.metrics[s] = pd.concat([self.metrics[s], df[~df.index.isin(self.metrics[s].index)]]).iloc[-KEEP:]
         elif k == "evaluate":
             self.evaluate(ev[1])
+        elif k == "forming":
+            self.forming[ev[1]] = ev[2:]
         elif k == "bad":
             self.mark_bad(ev[1], ev[2])
 
@@ -510,6 +509,18 @@ class Engine:
         self.db.audit("user", "limits", ch)
 
     # --- views
+    def live_candles(self, s):
+        """The unfinished candle of each timeframe, built from closed 5m bars plus the one still forming."""
+        b, (ts, k) = self.bars[s], self.forming.get(s, (None, None))
+        if ts is None or ts != b.index[-1] + B5:
+            return {}
+        t, a, out = b.index[-48:].as_unit("s").asi8, b[["open", "high", "low", "close", "volume"]].iloc[-48:].to_numpy(), {}
+        for tf, m in TF_MIN.items():
+            t0 = int(ts.timestamp()) // (m * 60) * (m * 60)
+            p = a[t >= t0]
+            out[tf] = [t0, float(p[0, 0]) if len(p) else k[0], max([k[1], *p[:, 1]]), min([k[2], *p[:, 2]]), k[3], k[4] + float(p[:, 4].sum())]
+        return out
+
     def engines(self, s):
         """Every engine, its reading, and the weight its history has earned."""
         r, sc, ic = self.F[s, "1h"].iloc[-1], self.scores[s].iloc[-1], self.reg["brain_ic"]
@@ -565,7 +576,7 @@ class Engine:
         mk = []
         for s in SYMBOLS:
             b, q, r = self.bars[s], self.quote[s], self.F[s, "1h"].iloc[-1]
-            mk.append({"symbol": s, "bid": q["bid"], "ask": q["ask"], "price": (q["bid"] + q["ask"]) / 2, "spread_bps": (q["ask"] / q["bid"] - 1) * 1e4, "quote_assumed": q["assumed"], "age_s": self.feed.age(q),
+            mk.append({"symbol": s, "bid": q["bid"], "ask": q["ask"], "price": (q["bid"] + q["ask"]) / 2, "spread_bps": (q["ask"] / q["bid"] - 1) * 1e4, "quote_assumed": q["assumed"], "candles": self.live_candles(s), "age_s": self.feed.age(q),
                        "change_24h": float(b.close.iloc[-1] / b.close.iloc[-289] - 1), "volume_24h": float(b.quote_volume.iloc[-288:].sum()), "regime": self.regime[s, "1h"].iloc[-1], "regime_4h": self.regime[s, "4h"].iloc[-1],
                        "vol_rank": float(r.vol_rank), "atr_pct": float(r.atr_pct), "quality": self.quality[s], "spark": [float(x) for x in b.close.iloc[-288::6]],
                        "cost_r": 2 * (self.costs.taker + self.costs.slippage) / (2 * float(self.F[s, "4h"].atr_pct.iloc[-1])), "filters": asdict(self.filters[s])})
