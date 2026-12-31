@@ -134,10 +134,10 @@ class OMS:
 
     def _place_targets(self, t, rnd, flt):
         ex = Exit(**t["exit"])
-        n = [int(t["qty"] * f / flt.step + 1e-9) for f in ex.fracs]
         total = round(t["qty"] / flt.step)
-        n[2] = total - n[0] - n[1]
-        lv = list(zip(ex.tps_r, n)) if min(n) > 0 else [(ex.tps_r[1], total)]     # too small to split: one exit at TP2
+        a, b = round(total * ex.fracs[0]), round(total * (ex.fracs[0] + ex.fracs[1]))      # rounding errors do not pile up on one target
+        n = [a, b - a, total - b]
+        lv = list(zip(ex.tps_r, n)) if min(n) > 0 else [(ex.tps_r[1], total)]     # only after a partial fill: one exit at TP2
         t["tps"] = []
         for i, (r, k) in enumerate(lv):
             q, p = round(k * flt.step, 8), rnd(t["anchor"] + t["side"] * r * t["risk"])

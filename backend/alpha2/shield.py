@@ -117,6 +117,8 @@ def check(symbol: str, side: int, entry: float, stop: float, a: Account, m: Mark
     if qty <= 0 or notional < flt.min_notional:
         need = flt.min_notional / entry * per_unit / lim.risk_per_trade
         r.append(f"Safe size rounds to ${notional:,.2f}, below the exchange minimum of ${flt.min_notional:g}; needs about ${need:,.0f} of equity")
+    elif round(qty / flt.step) < 3:
+        r.append(f"Safe size of {qty:g} cannot be split across three targets, so the tested exit plan would not apply")
     if sum(p["risk"] for p in a.positions) + risk > a.equity * lim.max_total_risk + 1e-9:
         r.append("Total open risk limit reached")
     lev = max(1.0, (open_notional + notional) / a.equity)

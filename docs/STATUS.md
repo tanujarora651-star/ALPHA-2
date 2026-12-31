@@ -17,13 +17,13 @@ Version 0.1.0, 31 December 2026. This is a first working slice of the full direc
 | Live prices | Ran on Binance public spot data with a Coinbase cross-check, including two forced kills |
 | Emergency stop, pause, limits | Automated tests, and clicked in a real browser against the live bot |
 | App | 12 screens at phone and desktop size |
-| Automated test suite | 72 tests, also run on GitHub for every push |
+| Docker image and Windows start script | Started on GitHub's machines, where the bot reached live prices |
+| Automated test suite | 73 tests, also run on GitHub for every push |
 
 ## Built but not proven
 
 - **Binance futures live feed.** Written from Binance's documentation. Binance refuses the build server's location (error 451), so it has not run end to end.
-- **Long live paper trading.** The live feed has run for minutes, not weeks. LONGREPLAY
-- **Docker image and Windows script.** Written, not run.
+- **Long live paper trading.** The live feed has run for minutes, not weeks. Six weeks of recorded futures data (15 November to 29 December 2026) were played through the full bot in two parts. The main account made no trades. The challenger closed 9, too few to judge. Six of them also exist in the backtest and match it within 0.01R. In the other three, the backtest was already holding a trade that the bot had rejected or not seen.
 - **Installing on a real iPhone or Android phone.** Checked only at phone size in desktop Chrome.
 
 ## Not built

@@ -17,6 +17,13 @@ def test_size_respects_risk_including_costs():
     assert loss <= 10000 * L.risk_per_trade + 1e-6 and loss > 0.9 * 25
 
 
+def test_too_small_to_split_is_rejected():
+    f = shield.Filters(0.01, 1, 5, "test")
+    ck = lambda e: shield.check("SOLUSDT", 1, 60, 56, A(e), M(bid=59.99, ask=60.01), L, f, C, 0)
+    assert any("cannot be split" in x for x in ck(4000).reasons)
+    assert ck(10000).approved
+
+
 def test_property_never_exceeds_limits():
     r = random.Random(4)
     for _ in range(5000):
