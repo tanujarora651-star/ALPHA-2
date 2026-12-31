@@ -1,0 +1,30 @@
+{
+ "opened": "2026-12-31T04:38:18.617788+00:00",
+ "frozen": {
+  "absorption": "absorption|1.5|1h",
+  "bollinger_reversion": "bollinger_reversion|2.0|4h",
+  "bos_continuation": "bos_continuation|15|4h",
+  "choch_reversal": "choch_reversal|1.0|4h",
+  "crowd_fade": "crowd_fade|2.5|1h",
+  "cvd_divergence": "cvd_divergence|1.0|4h",
+  "donchian_breakout": "donchian_breakout|50|4h",
+  "funding_fade": "funding_fade|1.5|4h",
+  "fvg_retest": "fvg_retest|True|4h",
+  "kalman_trend": "kalman_trend|0.02|4h",
+  "lightgbm": "lightgbm|0.9|1h",
+  "liquidity_sweep": "liquidity_sweep|50|4h",
+  "oi_flush": "oi_flush|3.0|4h",
+  "order_block": "order_block|True|4h",
+  "random_entry": "random_entry|2|1h",
+  "session_orb": "session_orb|13|15m",
+  "squeeze_breakout": "squeeze_breakout|0.1|4h",
+  "trend_pullback": "trend_pullback|15|4h",
+  "ts_momentum": "ts_momentum|90|4h",
+  "vwap_reversion": "vwap_reversion|3.0|1h",
+  "alpha_fusion": [
+   "choch_reversal|1.0|4h",
+   "crowd_fade|2.5|1h"
+  ]
+ },
+ "dev_sha256": "a26443595188413ee6b548e86fe8013d5b3a450f2b69dc59035fea94fc811e24"
+}
