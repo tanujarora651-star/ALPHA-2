@@ -79,3 +79,73 @@ def test_stream_messages(tmp_path, monkeypatch):
     k = [e[0] for e in ev]
     assert [e for e in ev if e[0] == "range"] == [("range", "BTCUSDT", 101.0, 101.0, 95.0, pytest.approx(time.time() * 1000, abs=20000))]
     assert k.count("bar") == 4 and k.count("quote") == 1 and k[-1] == "evaluate"
+
+
+def futures_handler(fail=()):
+    """Every futures endpoint the bot calls, answering in the documented shapes."""
+    now = lambda: int(time.time() * 1000)
+
+    def h(r):
+        p, q = r.url.path, r.url.params
+        if any(x in p for x in fail):
+            return httpx.Response(400, json={"code": -1130, "msg": "parameter 'endTime' is invalid."})
+        if p.endswith("/time"):
+            return httpx.Response(200, json={"serverTime": now()})
+        if p.endswith("klines"):
+            t = -(-int(q["startTime"]) // 300_000) * 300_000
+            out = []
+            while t <= now() and len(out) < 1500:
+                out.append(kl(t, 100 + (t // 300_000 * 7919 % 100) / 200)); t += 300_000
+            return httpx.Response(200, json=out)
+        if p.endswith("fundingRate"):
+            b = now() // 28_800_000 * 28_800_000
+            return httpx.Response(200, json=[{"symbol": q["symbol"], "fundingTime": b - i * 28_800_000 + 3, "fundingRate": "0.0001", "markPrice": "1"} for i in range(300)][::-1])
+        if "/futures/data/" in p:
+            step = {"1h": 3_600_000, "5m": 300_000}[q["period"]]
+            end = min(int(q.get("endTime", now())), now()) // step * step
+            old = now() - 30 * 86_400_000
+            ts = [end - i * step for i in range(int(q["limit"])) if end - i * step > old][::-1]
+            return httpx.Response(200, json=[{"symbol": q["symbol"], "sumOpenInterest": "1000.5", "sumOpenInterestValue": "1", "longShortRatio": "1.5", "longAccount": "0.6", "timestamp": t} for t in ts])
+        if p.endswith("exchangeInfo"):
+            return httpx.Response(200, json={"symbols": [{"symbol": s, "filters": [{"filterType": "PRICE_FILTER", "tickSize": "0.10"}, {"filterType": "LOT_SIZE", "stepSize": "0.001"}, {"filterType": "MIN_NOTIONAL", "notional": "50"}]} for s in SYMBOLS]})
+        return httpx.Response(404)
+    return h
+
+
+@pytest.mark.parametrize("fail", [(), ("openInterestHist",), ("fundingRate", "futures/data"), ("exchangeInfo",)])
+def test_engine_starts_on_futures(tmp_path, registry, oracle_model, fail):
+    """The whole start-up on futures data, with and without the optional endpoints."""
+    from alpha2.engine import Engine
+    f = feeds.BinanceFeed(tmp_path)
+    f.http = httpx.Client(transport=httpx.MockTransport(futures_handler(fail)))
+    e = Engine(tmp_path / "s", registry, oracle_model, f)
+    e.warm()
+    assert f.v == "futures" and e.stage == "scanning"
+    s = e.snapshot()
+    json.dumps(s, default=float)
+    e.engines("BTCUSDT")
+    if not fail:
+        assert e.F["BTCUSDT", "1h"].funding.iloc[-1] == pytest.approx(1e-4) and s["markets"][0]["filters"]["source"] == "exchange"
+        e.handle(("metrics", "BTCUSDT", f._metrics("BTCUSDT", 2)))
+        e.handle(("funding", "BTCUSDT", e.bars["BTCUSDT"].index[-1], 0.0002))
+        e.refresh("BTCUSDT", ("1h", "4h"))
+
+
+def test_start_retries_until_the_exchange_answers(tmp_path, registry, oracle_model, monkeypatch):
+    from alpha2 import engine
+    e = engine.Engine(tmp_path / "s", registry, oracle_model, feeds.BinanceFeed(tmp_path))
+    tries, real = [], asyncio.sleep
+
+    def warm():
+        tries.append(1)
+        if len(tries) < 3:
+            raise RuntimeError("No live market data source is reachable")
+
+    async def none():
+        return
+        yield
+    monkeypatch.setattr(e, "warm", warm)
+    monkeypatch.setattr(e.feed, "events", none)
+    monkeypatch.setattr(engine.asyncio, "sleep", lambda s: real(0))
+    asyncio.run(e.run())
+    assert len(tries) == 3 and e.start_error == ""

@@ -73,7 +73,7 @@ class Engine:
         self.quote, self.pending = {}, {}
         self.now, self.last_eval = 0, 0
         self.log, self.listeners = deque(maxlen=300), set()
-        self.retry_s = 3.0
+        self.retry_s, self.start_error = 3.0, ""
         self.stage, self.counts = "starting", {"bars": 0, "evaluations": 0, "candidates": 0, "approved": 0, "rejected": 0, "waiting": 0}
         self.lat = deque(maxlen=200)
         self.tradable = self._strategies()
@@ -153,7 +153,17 @@ class Engine:
             except LeaseHeld:
                 self.stage = "standby"
                 await asyncio.sleep(self.retry_s)
-        await asyncio.to_thread(self.warm)       # history download must not freeze the app
+        wait = 5.0
+        while True:
+            try:
+                await asyncio.to_thread(self.warm)      # history download must not freeze the app
+                break
+            except Exception as e:                      # no internet, exchange down: keep trying and say why
+                self.stage, self.start_error = "retrying", str(e)[:200]
+                print(f"Start failed, trying again in {wait:.0f}s: {e!r}", flush=True)
+                await asyncio.sleep(wait)
+                wait = min(60, wait * 2)
+        self.start_error = ""
         last = time.time()
         async for ev in self.feed.events():
             if time.time() - last > 8:

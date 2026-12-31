@@ -107,7 +107,13 @@ class BinanceFeed:
         """Backs off on rate limits and never hammers a failing host."""
         for i in range(4):
             t = time.time()
-            r = self.http.get(base + path, params=p)
+            try:
+                r = self.http.get(base + path, params=p)
+            except httpx.TransportError:                    # dropped connection or timeout
+                if i == 3:
+                    raise
+                time.sleep(2 ** i)
+                continue
             if r.status_code in (418, 429):
                 time.sleep(min(60, int(r.headers.get("Retry-After", 2 ** (i + 1)))))
                 continue
@@ -158,9 +164,13 @@ class BinanceFeed:
         f = m = pd.DataFrame()
         if self.v == "futures":
             base = VENUES["futures"]["rest"]
-            r = self.get(base, "/fapi/v1/fundingRate", symbol=s, limit=1000)
-            f = pd.DataFrame({"last_funding_rate": [float(x["fundingRate"]) for x in r]}, index=pd.to_datetime([x["fundingTime"] for x in r], unit="ms", utc=True).floor("min"))
-            m = self._metrics(s, 30 * 24)
+            f, m = pd.DataFrame({"last_funding_rate": []}, index=pd.DatetimeIndex([], tz="UTC")), pd.DataFrame(columns=METRICS, index=pd.DatetimeIndex([], tz="UTC"), dtype=float)
+            try:                                    # useful but not essential: prices alone are enough to run
+                r = self.get(base, "/fapi/v1/fundingRate", symbol=s, limit=1000)
+                f = pd.DataFrame({"last_funding_rate": [float(x["fundingRate"]) for x in r]}, index=pd.to_datetime([x["fundingTime"] for x in r], unit="ms", utc=True).floor("min"))
+                m = self._metrics(s, 29 * 24)
+            except Exception as e:
+                self.src["futures"]["error"] = f"derivatives history: {e}"[:160]
         else:
             f, m = pd.DataFrame({"last_funding_rate": []}, index=pd.DatetimeIndex([], tz="UTC")), pd.DataFrame(columns=METRICS, index=pd.DatetimeIndex([], tz="UTC"), dtype=float)
         return b, f, m

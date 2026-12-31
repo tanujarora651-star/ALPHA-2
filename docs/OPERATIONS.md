@@ -16,6 +16,7 @@ Before you open it to the internet, put a reverse proxy with HTTPS in front (Cad
 | Bad or missing bar, 5-minute shock, or a 1% gap to Coinbase | Entries stop for that market until six clean bars arrive |
 | No reply to an order | The order is looked up by its ID and never resent blindly |
 | Stop order fails | The position is closed at once and entries are blocked |
+| No connection at start | It keeps trying and shows the reason in the app |
 | Engine error | Entries are blocked until restart. Existing stops stay |
 
 Back up with `sqlite3 data/live/alpha2.db ".backup backup.db"`, and the same for the two `exchange_*.db` files. Backups are not automatic yet.

@@ -85,7 +85,7 @@ def make_app(eng: Engine, web: Path | None = None, password: str | None = None) 
         if app.state.fault:
             raise HTTPException(503, f"Engine stopped: {app.state.fault}")
         if not all((s, "1h") in eng.F and s in eng.scores for s in SYMBOLS):
-            raise HTTPException(503, "Another copy of the bot holds this account. Standing by" if eng.stage == "standby" else "Loading market history")
+            raise HTTPException(503, "Another copy of the bot holds this account. Standing by" if eng.stage == "standby" else f"Could not start, trying again: {eng.start_error}" if eng.start_error else "Loading market history. This takes about a minute")
 
     def sym(symbol: str = "BTCUSDT"):
         if symbol not in SYMBOLS:
