@@ -1,0 +1,7 @@
+{"source": "Federal Reserve 2027 calendar (federalreserve.gov, read 30 Dec 2026). Two readings of the final meeting disagreed (17 Nov and 8 Dec), so both dates are blocked.",
+ "events": [
+ {"name": "FOMC decision", "time_utc": "2027-01-27T19:00:00Z"}, {"name": "FOMC decision", "time_utc": "2027-03-17T18:00:00Z"},
+ {"name": "FOMC decision", "time_utc": "2027-04-28T18:00:00Z"}, {"name": "FOMC decision", "time_utc": "2027-06-09T18:00:00Z"},
+ {"name": "FOMC decision", "time_utc": "2027-07-28T18:00:00Z"}, {"name": "FOMC decision", "time_utc": "2027-09-15T18:00:00Z"},
+ {"name": "FOMC decision", "time_utc": "2027-10-27T18:00:00Z"}, {"name": "FOMC decision (date unconfirmed)", "time_utc": "2027-11-17T19:00:00Z"},
+ {"name": "FOMC decision", "time_utc": "2027-12-08T19:00:00Z"}]}

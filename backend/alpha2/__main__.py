@@ -1,0 +1,25 @@
+"""Run ALPHA 2:  python -m alpha2 [--replay 2026-11-01] [--port 8420]"""
+import argparse, json, os
+from pathlib import Path
+import uvicorn
+from .api import make_app
+from .engine import Engine
+from .feeds import BinanceFeed, ReplayFeed
+
+HERE = Path(__file__).resolve().parents[2]
+p = argparse.ArgumentParser(prog="alpha2")
+p.add_argument("--data", default=os.environ.get("ALPHA2_DATA", str(HERE / "data")), help="state and history folder")
+p.add_argument("--replay", help="start date: play recorded data instead of the live feed")
+p.add_argument("--end", help="replay end date")
+p.add_argument("--delay", type=float, default=1.0, help="replay seconds per 5m bar")
+p.add_argument("--venue", default="auto", choices=["auto", "futures", "spot"])
+p.add_argument("--cash", type=float, default=10_000, help="paper balance for a new account")
+p.add_argument("--host", default="127.0.0.1")
+p.add_argument("--port", type=int, default=8420)
+a = p.parse_args()
+data = Path(a.data)
+feed = ReplayFeed(data / "parquet", a.replay, a.end, a.delay) if a.replay else BinanceFeed(data / "parquet", a.venue)
+load = lambda n: json.loads((HERE / "research" / n).read_text())
+# replay and live never share an account
+eng = Engine(data / ("replay" if a.replay else "live"), load("registry.json"), load("oracle.json"), feed, a.cash, load("events.json")["events"])
+uvicorn.run(make_app(eng, HERE / "frontend" / "out", os.environ.get("ALPHA2_PASSWORD")), host=a.host, port=a.port, log_level="warning", workers=1)
