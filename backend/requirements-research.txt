@@ -1,0 +1,5 @@
+-r requirements.txt
+scipy==1.18.1
+scikit-learn==1.10.0
+# lightgbm 4.7.0 has an open advisory (CVE-2026-92786) with no fixed release. Research only: the trading process never imports it.
+lightgbm==4.7.0

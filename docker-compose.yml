@@ -1,0 +1,11 @@
+services:
+  alpha2:
+    build: .
+    restart: unless-stopped
+    ports: ["127.0.0.1:8420:8420"]     # put HTTPS in front before exposing this to the internet
+    environment:
+      ALPHA2_PASSWORD: ${ALPHA2_PASSWORD:?set ALPHA2_PASSWORD in a .env file}
+    volumes: ["alpha2-data:/app/data"]
+    stop_grace_period: 20s
+volumes:
+  alpha2-data:

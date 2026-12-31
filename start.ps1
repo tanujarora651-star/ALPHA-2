@@ -1,0 +1,14 @@
+# Windows: right-click > Run with PowerShell, or:  powershell -ExecutionPolicy Bypass -File start.ps1
+$ErrorActionPreference = "Stop"
+Set-Location $PSScriptRoot
+if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw "Install Python 3.13 from python.org first" }
+if (-not (Test-Path .venv)) { python -m venv .venv }
+& .venv\Scripts\python -m pip install -q -r backend\requirements.txt
+if ($LASTEXITCODE) { throw "Python packages failed to install" }
+if (-not (Test-Path frontend\out)) {
+  if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw "Install Node.js 22 from nodejs.org first" }
+  Push-Location frontend; npm ci --no-audit --no-fund; npm run build; Pop-Location
+}
+Start-Process "http://localhost:8420"
+Set-Location backend
+& ..\.venv\Scripts\python -m alpha2 @args

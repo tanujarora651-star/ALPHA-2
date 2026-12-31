@@ -145,7 +145,7 @@ class Engine:
                 bk.ex.on_funding(s, float(r.last_funding_rate), float(self.bars[s].close.iloc[-1]))
 
     async def run(self):
-        self.warm()
+        await asyncio.to_thread(self.warm)       # history download must not freeze the app
         last = time.time()
         async for ev in self.feed.events():
             if time.time() - last > 8:
@@ -303,8 +303,8 @@ class Engine:
             for tf in due:
                 self._find(tf, ts)
             self._review()
-        self.lat.append((time.perf_counter() - t0) * 1000)
         if due:
+            self.lat.append((time.perf_counter() - t0) * 1000)
             self.set_stage("scanning", f"Waiting for the next close. {len(self.pending)} setups pending")
 
     def _score_forecasts(self, s):
@@ -318,7 +318,10 @@ class Engine:
                 self.db.x("INSERT OR IGNORE INTO forecasts VALUES(?,?,?,?,?,NULL)", self.now, s, f["minutes"], f["price"], json.dumps(f))
 
     def _find(self, tf, ts):
-        self.set_stage("evaluating", f"Testing {sum(st['tf'] == tf for st in self.tradable)} strategies on closed {tf} bars")
+        n = sum(st["tf"] == tf for st in self.tradable)
+        if not n:
+            return
+        self.set_stage("evaluating", f"Testing {n} strategies on closed {tf} bars")
         for st in self.tradable:
             if st["tf"] != tf:
                 continue
@@ -511,7 +514,7 @@ class Engine:
                {"id": "macro", "name": "Macro Calendar", "state": self.near_event() or "clear", "evidence": [f"Next: {e['name']} {e['time_utc']}" for e in self.events if ms(pd.Timestamp(e["time_utc"])) > self.now][:2] or ["No scheduled event loaded"]},
                {"id": "learning", "name": "Learning", "state": "measuring", "evidence": self._calibration()}]
         d = [e["score"] for e in out if e["score"] is not None]
-        return {"symbol": s, "verdict": num, "active_weight": tot > 0, "disagreement": float(np.std(d)) if d else 0.0, "analysts": out, "operations": ops}
+        return {"symbol": s, "verdict": num, "active_weight": any(e["weight"] > 0 and e["score"] is not None for e in out), "disagreement": float(np.std(d)) if d else 0.0, "analysts": out, "operations": ops}
 
     def _calibration(self):
         r = self.db.rows("SELECT horizon, body, outcome FROM forecasts WHERE outcome IS NOT NULL")
