@@ -5,6 +5,7 @@ A setup is written down before its outcome exists and is never edited afterwards
 Only those rows count as forward evidence."""
 from __future__ import annotations
 import asyncio, json, time
+from contextlib import aclosing
 from pathlib import Path
 import numpy as np, pandas as pd
 from ..config import Costs, RiskLimits, SYMBOLS
@@ -94,11 +95,12 @@ class Desk:
 
     async def _loop(self):
         last = 0.0
-        async for _, s, ts, bar in self.feed.events():
-            if time.time() - last > 8:
-                self.db.take_lease()
-                last = time.time()
-            await asyncio.to_thread(self.on_bar, s, ts, bar)
+        async with aclosing(self.feed.events()) as events:      # a fault must close the streams before the next start opens new ones
+            async for _, s, ts, bar in events:
+                if time.time() - last > 8:
+                    self.db.take_lease()
+                    last = time.time()
+                await asyncio.to_thread(self.on_bar, s, ts, bar)
 
     def start(self, s, m1):
         self.m1[s] = m1[M.COLS]
@@ -303,10 +305,11 @@ class Desk:
 
     # --- verdicts
     def forward(self):
-        out = {}
+        """Live results per setup type. Spot and futures results are never added together."""
+        out, v = {}, getattr(self.feed, "v", None) or self.source
         for unit, cfg, status in self.units:
-            r = self.db.rows("SELECT ts, net_r FROM signals WHERE cfg=? AND rules=? AND counts=1 AND status='CLOSED'", cfg, M.RULES)
-            out[unit] = {**forward_stats([(x["ts"], x["net_r"]) for x in r]), "missed": self.db.rows("SELECT count(*) n FROM signals WHERE cfg=? AND rules=? AND counts=1 AND status='MISSED'", cfg, M.RULES)[0]["n"]}
+            r = self.db.rows("SELECT ts, net_r FROM signals WHERE cfg=? AND rules=? AND venue=? AND counts=1 AND status='CLOSED'", cfg, M.RULES, v)
+            out[unit] = {**forward_stats([(x["ts"], x["net_r"]) for x in r]), "missed": self.db.rows("SELECT count(*) n FROM signals WHERE cfg=? AND rules=? AND venue=? AND counts=1 AND status='MISSED'", cfg, M.RULES, v)[0]["n"]}
         return out
 
     def proof(self, unit, status, fw):

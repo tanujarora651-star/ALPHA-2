@@ -305,3 +305,46 @@ def test_more_leverage_is_never_safer(data):
     b = [data[k].to_numpy() for k in ("open", "high", "low", "close")]
     lose = [stress.calculate(b, 1000, lev, 1.0, 2, 5)["chance_lose_half"] for lev in (3, 10, 25, 50, 100)]
     assert lose == sorted(lose) and lose[0] < lose[-1]
+
+
+def test_a_fault_is_shown_and_the_desk_starts_again(tmp_path, ev, data, monkeypatch):
+    import asyncio
+    closed, starts, real = [], [], asyncio.sleep
+
+    class Feed:
+        v, name = "spot", "test"
+
+        def load(self, s, n):
+            starts.append(s)
+            return data.iloc[:END]
+
+        async def events(self):
+            try:
+                yield ("bar", SYMBOLS[0], data.index[END], {"open": "broken"})
+                await real(3600)
+            finally:
+                closed.append(1)
+    d = D.Desk(tmp_path, ev, Feed())
+    monkeypatch.setattr(D.Desk, "start", lambda self, s, m: self.m1.__setitem__(s, m))
+    seen = []
+
+    async def nap(t):
+        seen.append((d.stage, d.error, d.problems(SYMBOLS[0]), list(closed)))
+        if len(seen) == 2:
+            raise asyncio.CancelledError
+        await real(0)
+    monkeypatch.setattr(D.asyncio, "sleep", nap)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(d.run())
+    assert [x[0] for x in seen] == ["retrying"] * 2 and "KeyError" in seen[0][1] and "No market data" in seen[0][2][0]
+    assert len(starts) == 8 and [len(x[3]) for x in seen] == [1, 2]
+
+
+def test_spot_and_futures_evidence_stay_apart(tmp_path, ev):
+    d = D.Desk(tmp_path, ev, live_feed())
+    cfg = d.units[0][1]
+    for i, v in enumerate(("spot", "futures", "futures")):
+        d.db.x("INSERT INTO signals(id,venue,rules,cfg,counts,status,ts,net_r) VALUES(?,?,?,?,1,'CLOSED',?,1)", str(i), v, M.RULES, cfg, i)
+    assert d.forward()[d.units[0][0]]["n"] == 1
+    d.feed.v = "futures"
+    assert d.forward()[d.units[0][0]]["n"] == 2

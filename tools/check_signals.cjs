@@ -13,7 +13,7 @@ const [port, pw, out, kind = "iphone"] = process.argv.slice(2);
   ok.verdict = (await g.innerText("[data-testid=verdict]")).replace(/\n/g, " | ");
   await shot("now"); await shot("now-full", true); await wide("now");
   const px = new Set(); for (let i = 0; i < 12; i++) { px.add(await g.innerText("[data-testid=sig-price]")); await g.waitForTimeout(1000); } ok["live prices seen in 12s"] = [...px];
-  const ch = g.locator("[data-testid=sig-chart]"); await ch.scrollIntoViewIfNeeded(); const r = await ch.boundingBox(), axis = async () => { await g.waitForTimeout(500); return (await g.screenshot({ clip: { x: r.x, y: r.y + r.height - 26, width: r.width - 90, height: 24 } })).toString("base64"); };
+  const ch = g.locator("[data-testid=sig-chart]"); await ch.scrollIntoViewIfNeeded(); let r; const axis = async () => { await ch.evaluate((e) => e.scrollIntoView({ block: "center" })); await g.waitForTimeout(500); r = await ch.boundingBox(); return (await g.screenshot({ clip: { x: r.x, y: r.y + r.height - 26, width: r.width - 90, height: 24 } })).toString("base64"); };
   let a = await axis(); await tap(btn("Zoom in")); let z = await axis(); ok["zoom button"] = a !== z; a = z;
   if (phone) { const s = await c.newCDPSession(g), y = r.y + r.height / 2, t = (type, pts) => s.send("Input.dispatchTouchEvent", { type, touchPoints: pts });
     await t("touchStart", [{ x: r.x + 80, y }]); for (let i = 1; i <= 12; i++) await t("touchMove", [{ x: r.x + 80 + i * 12, y }]); await t("touchEnd", []); z = await axis(); ok["finger drag back in time"] = a !== z; a = z;
