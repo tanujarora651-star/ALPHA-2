@@ -14,6 +14,7 @@ p.add_argument("--end", help="replay end date")
 p.add_argument("--delay", type=float, default=1.0, help="replay seconds per 5m bar")
 p.add_argument("--venue", default="auto", choices=["auto", "futures", "spot"])
 p.add_argument("--cash", type=float, default=10_000, help="paper balance for a new account")
+p.add_argument("--reset-password", action="store_true", help="make a new app password, show it once and sign everyone out")
 p.add_argument("--host", default="127.0.0.1")
 p.add_argument("--port", type=int, default=8420)
 a = p.parse_args()
@@ -22,4 +23,6 @@ feed = ReplayFeed(data / "parquet", a.replay, a.end, a.delay) if a.replay else B
 load = lambda n: json.loads((HERE / "research" / n).read_text())
 # replay and live never share an account
 eng = Engine(data / ("replay" if a.replay else "live"), load("registry.json"), load("oracle.json"), feed, a.cash, load("events.json")["events"])
+if a.reset_password:
+    eng.db.x("DELETE FROM kv WHERE k IN ('password', 'sessions')")
 uvicorn.run(make_app(eng, HERE / "frontend" / "out", os.environ.get("ALPHA2_PASSWORD")), host=a.host, port=a.port, log_level="warning", workers=1)

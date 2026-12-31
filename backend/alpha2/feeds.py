@@ -9,6 +9,7 @@ from pathlib import Path
 import httpx, pandas as pd, websockets
 from .config import SYMBOLS
 from .shield import Filters
+from .tls import context
 
 B5 = pd.Timedelta("5min")
 COLS = ["open", "high", "low", "close", "volume", "quote_volume", "taker_buy_volume"]
@@ -94,7 +95,7 @@ class BinanceFeed:
 
     def __init__(self, root, venue="auto"):
         self.root, self.want, self.v = Path(root), venue, None
-        self.http = httpx.Client(timeout=15, headers={"User-Agent": "alpha2-market-data"})
+        self.http = httpx.Client(timeout=15, verify=context(), headers={"User-Agent": "alpha2-market-data"})
         self.src = {k: {"name": VENUES[k]["name"], "status": "not used", "metrics": "", "latency_ms": None, "error": ""} for k in VENUES}
         self.src["ref"] = {"name": "Coinbase (price cross-check)", "status": "not used", "metrics": "BTC, ETH and SOL last price", "latency_ms": None, "error": ""}
         self.weight, self.offset, self.reconnects, self.last_msg = 0, 0, 0, 0.0
@@ -220,7 +221,7 @@ class BinanceFeed:
         back = 1
         while True:
             try:
-                async with websockets.connect(url, ping_interval=20, ping_timeout=20, max_queue=4096) as w:
+                async with websockets.connect(url, ssl=context(), ping_interval=20, ping_timeout=20, max_queue=4096) as w:
                     back = 1
                     async for raw in w:
                         self.last_msg = time.time()

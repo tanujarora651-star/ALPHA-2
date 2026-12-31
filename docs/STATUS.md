@@ -18,11 +18,11 @@ Version 0.1.0, 31 December 2026. This is a first working slice of the full direc
 | Emergency stop, pause, limits | Automated tests, and clicked in a real browser against the live bot |
 | App | 12 screens at phone and desktop size |
 | Docker image and Windows start script | Started on GitHub's machines, where the bot reached live prices |
-| Automated test suite | 78 tests, also run on GitHub for every push |
+| Automated test suite | 79 tests, also run on GitHub for every push |
 
 ## Built but not proven
 
-- **Binance futures live feed.** Written from Binance's documentation. Binance refuses the build server's location (error 451), so it has not run end to end.
+- **Binance futures live feed.** It started and read closes on the owner's Windows PC on 31 December 2026. It has not yet run for days, and Binance refuses the build server's location (error 451).
 - **Long live paper trading.** The live feed has run for minutes, not weeks. Six weeks of recorded futures data (15 November to 29 December 2026) were played through the full bot in two parts. The main account made no trades. The challenger closed 9, too few to judge. Six of them also exist in the backtest and match it within 0.01R. In the other three, the backtest was already holding a trade that the bot had rejected or not seen.
 - **Installing on a real iPhone or Android phone.** Checked only at phone size in desktop Chrome.
 

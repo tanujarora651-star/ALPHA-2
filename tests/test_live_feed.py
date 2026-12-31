@@ -149,3 +149,10 @@ def test_start_retries_until_the_exchange_answers(tmp_path, registry, oracle_mod
     monkeypatch.setattr(engine.asyncio, "sleep", lambda s: real(0))
     asyncio.run(e.run())
     assert len(tries) == 3 and e.start_error == ""
+
+
+def test_tls_checks_stay_on():
+    import ssl
+    from alpha2.tls import context
+    c = context()
+    assert c.verify_mode == ssl.CERT_REQUIRED and c.check_hostname

@@ -7,6 +7,7 @@ from __future__ import annotations
 import concurrent.futures as cf, hashlib, io, re, sys, zipfile
 from pathlib import Path
 import httpx, pandas as pd
+from .tls import context
 
 BUCKET = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
 UM = "data/futures/um"
@@ -59,7 +60,7 @@ def read_csv(blob: bytes, names: list[str] | None) -> pd.DataFrame:
 
 def _load(keys, cache, names):
     lim = httpx.Limits(max_connections=24)
-    with httpx.Client(timeout=60, limits=lim) as c, cf.ThreadPoolExecutor(20) as ex:
+    with httpx.Client(timeout=60, limits=lim, verify=context()) as c, cf.ThreadPoolExecutor(20) as ex:
         return pd.concat(ex.map(lambda k: read_csv(fetch_zip(c, k, cache), names), keys), ignore_index=True)
 
 
@@ -73,7 +74,7 @@ def monthly_plus_daily(client, base_m: str, base_d: str) -> list[str]:
 
 def build(symbol: str, out: Path, cache: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    with httpx.Client(timeout=60) as c:
+    with httpx.Client(timeout=60, verify=context()) as c:
         kk = monthly_plus_daily(c, f"{UM}/monthly/klines/{symbol}/5m/", f"{UM}/daily/klines/{symbol}/5m/")
         fk = list_keys(c, f"{UM}/monthly/fundingRate/{symbol}/")
         mk = list_keys(c, f"{UM}/daily/metrics/{symbol}/")
