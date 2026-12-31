@@ -41,6 +41,20 @@ def forward_stats(rows, g=M.ForwardGates()):
     return out
 
 
+def agreement(eng, desk):
+    """Compares the desk's minutes with the bot's own 5-minute candles from its separate connection."""
+    def check(s):
+        a, b = getattr(eng, "bars", {}).get(s), desk.m1.get(s)
+        if a is None or b is None or not len(a) or getattr(eng.feed, "v", None) != getattr(desk.feed, "v", None):
+            return ""
+        t = a.index[-1] + pd.Timedelta("4min")
+        if t not in b.index:
+            return ""
+        d = abs(float(a.close.iloc[-1]) / float(b.close[t]) - 1) * 1e4
+        return f"Two connections to the same exchange disagree on the price by {d:.0f} hundredths of a percent" if d > 2 else ""
+    return check
+
+
 class Desk:
     def __init__(self, data_dir, evidence: dict, feed=None, source="live", costs=Costs()):
         Path(data_dir).mkdir(parents=True, exist_ok=True)
@@ -132,7 +146,7 @@ class Desk:
                 self.ctx[s, tf] = M.trend(b, tf)
         for tf in tfs:
             if tf not in ("1h", "4h"):
-                self.F[s, tf] = M.build(b.iloc[-max(4320, 700 * M.MIN[tf]):], tf, {t: self.ctx[s, t] for t in ("1h", "4h")})
+                self.F[s, tf] = M.build(b.iloc[-max(2200, 700 * M.MIN[tf]):], tf, {t: self.ctx[s, t] for t in ("1h", "4h")})
 
     def find(self, s, close, due, wall):
         busy = {r["cfg"] for r in self.db.rows("SELECT cfg FROM signals WHERE symbol=? AND status IN ('WAITING','OPEN')", s)}
