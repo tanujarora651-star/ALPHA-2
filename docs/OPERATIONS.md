@@ -10,6 +10,13 @@ On a fresh Ubuntu 24.04 server with 1 GB of memory, as root:
 
 `curl -fsSL https://raw.githubusercontent.com/tanujarora651-star/ALPHA-2/main/deploy/server.sh | sudo bash`
 
+To install at first boot instead, put these two lines in the server's start-up script (DigitalOcean calls it "Initialization scripts"), then run `alpha2-password` in the server's console to see the address and a password:
+
+```
+#!/bin/bash
+curl -fsSL https://raw.githubusercontent.com/tanujarora651-star/ALPHA-2/main/deploy/server.sh | bash
+```
+
 It installs a service that restarts after crashes and reboots, a firewall (only SSH, 80 and 443), HTTPS through Caddy, and a daily checked copy of the account in `/var/backups/alpha2` (14 days, on the same disk). It prints the address and the password once. `alpha2-password` makes a new password, `alpha2-update` installs the newest version, `journalctl -u alpha2` shows the log.
 
 ### With a private repository

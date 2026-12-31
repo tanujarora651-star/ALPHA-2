@@ -39,7 +39,7 @@ jobs:
         run: |
           git config --global --add safe.directory '*'; sudo git config --global --add safe.directory '*'; git branch -f ci-test
           export ALPHA2_REPO=file://$PWD ALPHA2_REF=ci-test ALPHA2_SITE=localhost ALPHA2_TEST_TLS=1
-          sudo -E bash deploy/server.sh | sed -E 's/(Password: +)[A-Za-z0-9_-]{12}/\1(hidden)/'
+          cat deploy/server.sh | sudo env -i PATH=$PATH ALPHA2_REPO=$ALPHA2_REPO ALPHA2_REF=ci-test ALPHA2_SITE=localhost ALPHA2_TEST_TLS=1 bash | sed -E 's/(Password: +)[A-Za-z0-9_-]{12}/\1(hidden)/'
           sudo -E bash deploy/server.sh | tee /tmp/second; grep -q "Password: unchanged" /tmp/second
       - name: Certificate settings for a bare IP address are valid
         run: |
@@ -47,7 +47,7 @@ jobs:
           caddy version; caddy validate --config /tmp/Caddyfile --adapter caddyfile 2>&1 | tail -1 | grep "Valid configuration"
       - name: Sign-in, restart after a crash, backup, firewall
         run: |
-          pw=$(sudo alpha2-password); echo "::add-mask::$pw"
+          sudo alpha2-password | grep "https://localhost"; pw=$(sudo alpha2-password | tail -n 1); echo "::add-mask::$pw"
           curl -skf -c jar -H 'x-alpha2: 1' -H 'content-type: application/json' -d "{\"password\":\"$pw\"}" https://localhost/api/login; grep -q alpha2_session jar
           curl -skf -b jar https://localhost/api/setups | head -c 200
           sudo systemctl kill -s KILL alpha2; sleep 45; for i in $(seq 40); do curl -sk https://localhost/api/health | grep '"stage":"scanning"' && break; sleep 3; done; curl -sk https://localhost/api/health | grep '"stage":"scanning"'

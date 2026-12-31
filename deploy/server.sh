@@ -4,6 +4,7 @@
 # Safe to run again: it updates the code and keeps the account, the password and all settings.
 # It never asks for, stores or uses an exchange key. The bot trades simulated money only.
 set -euo pipefail
+export HOME=${HOME:-/root}      # not set when a new server runs this at first boot
 main() {
 REPO=${ALPHA2_REPO:-https://github.com/tanujarora651-star/ALPHA-2.git} REF=${ALPHA2_REF:-main} SITE=${ALPHA2_SITE:-}
 APP=/opt/alpha-2 DATA=/var/lib/alpha2 PY=/opt/alpha-2-venv/bin/python
@@ -78,7 +79,9 @@ WantedBy=timers.target
 U
 cat > /usr/local/bin/alpha2-password <<U
 #!/bin/sh
-# Makes a new app password, shows it once and signs every device out.
+# Shows the address, makes a new app password, shows it once and signs every device out.
+[ ! -s $DATA/address ] || echo "Address:  https://\$(cat $DATA/address)"
+echo "New password on the next line:"
 cd $APP/backend && exec sudo -u alpha2 PYTHONDONTWRITEBYTECODE=1 $PY -m alpha2 --data $DATA --new-password
 U
 cat > /usr/local/bin/alpha2-update <<U
@@ -110,7 +113,7 @@ U
 chmod 755 /usr/local/bin/alpha2-password /usr/local/bin/alpha2-update /usr/local/bin/alpha2-private
 
 NEW=""
-[ -f $DATA/live/alpha2.db ] || NEW=$(alpha2-password | tail -1)
+[ -f $DATA/live/alpha2.db ] || NEW=$(alpha2-password | tail -n 1)
 systemctl daemon-reload; systemctl enable -q alpha2 alpha2-backup.timer; systemctl restart alpha2; systemctl start alpha2-backup.timer
 
 say "4/6 Firewall"
