@@ -1,0 +1,32 @@
+# Operations and security
+
+## Deployment
+
+The bot is one process with one SQLite journal. It needs 1 GB of memory, a clock that stays in sync, and a location where Binance serves futures data. Without futures data it falls back to Binance's public spot prices, and funding, open interest and liquidations are missing.
+
+Before you open it to the internet, put a reverse proxy with HTTPS in front (Caddy or Nginx) that sets `X-Forwarded-Proto`. Phones can only install the app over HTTPS. Do not expose port 8420 directly.
+
+## Recovery
+
+| Event | What happens |
+|---|---|
+| Process crash | The service manager restarts it. It waits up to 30 seconds for the old lock to lapse, plays missed bars through resting stops, reconciles, then allows entries |
+| Second copy started | It stands by and never trades while the first is alive |
+| Price stream drops | It reconnects with growing delays and fills missing bars over REST |
+| Bad or missing bar, 5-minute shock, or a 1% gap to Coinbase | Entries stop for that market until six clean bars arrive |
+| No reply to an order | The order is looked up by its ID and never resent blindly |
+| Stop order fails | The position is closed at once and entries are blocked |
+| Engine error | Entries are blocked until restart. Existing stops stay |
+
+Back up with `sqlite3 data/live/alpha2.db ".backup backup.db"`, and the same for the two `exchange_*.db` files. Backups are not automatic yet.
+
+## Security
+
+- No exchange keys are used, stored or accepted.
+- Passwords are stored as salted scrypt hashes. Sessions are random tokens, stored hashed, in HttpOnly SameSite=Strict cookies. Eight failed sign-ins in five minutes locks sign-in.
+- Changes need a custom header, which blocks cross-site requests. A content security policy limits what the page can load.
+- Risk ceilings are constants in code. The API can tighten limits but not raise them past the ceilings.
+- The audit log is hash-chained, so edits are detectable. Someone with full disk access could still rebuild the whole chain.
+- No language model is connected, so there is no prompt-injection path to orders.
+- LightGBM 4.7.0 has an open advisory (CVE-2026-92786) without a fixed release. It is used only in offline research on data we build ourselves. The trading process does not import it.
+- The content security policy allows inline scripts, because the static Next.js build needs them.

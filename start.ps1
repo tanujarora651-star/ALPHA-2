@@ -9,6 +9,6 @@ if (-not (Test-Path frontend\out)) {
   if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw "Install Node.js 22 from nodejs.org first" }
   Push-Location frontend; npm ci --no-audit --no-fund; npm run build; Pop-Location
 }
-Start-Process "http://localhost:8420"
+if (-not $env:ALPHA2_NO_BROWSER) { Start-Process "http://localhost:8420" }
 Set-Location backend
 & ..\.venv\Scripts\python -m alpha2 @args

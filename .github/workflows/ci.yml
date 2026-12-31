@@ -21,3 +21,32 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=high
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ALPHA2_PASSWORD=ci-only docker compose up -d --build
+      - name: Bot reads live prices inside the container
+        run: |
+          for i in $(seq 40); do curl -s localhost:8420/api/health | tee /dev/stderr | grep -q '"ok":true,"stage":"scanning"' && exit 0; sleep 3; done
+          docker compose logs; exit 1
+        env: { ALPHA2_PASSWORD: ci-only }
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Start script brings the bot up
+        shell: powershell
+        env: { ALPHA2_NO_BROWSER: "1", ALPHA2_PASSWORD: ci-only }
+        run: |
+          $p = Start-Process powershell -PassThru -NoNewWindow -ArgumentList "-ExecutionPolicy","Bypass","-File","start.ps1"
+          foreach ($i in 1..80) {
+            Start-Sleep 5
+            try { $h = Invoke-RestMethod http://localhost:8420/api/health; Write-Host ($h | ConvertTo-Json -Compress); if ($h.ok -and $h.stage -eq "scanning") { exit 0 } } catch {}
+            if ($p.HasExited) { exit 1 }
+          }
+          exit 1

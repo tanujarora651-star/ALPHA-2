@@ -1,0 +1,47 @@
+# Status
+
+Version 0.1.0, 31 December 2026. This is a first working slice of the full directive, not the whole of it.
+
+## Built and tested
+
+| Area | Tested how |
+|---|---|
+| Historical data with checksums | 7 years for four markets downloaded and audited; tampered-file test |
+| No look-ahead | Every feature, regime, score and signal recomputed with the future removed, on 15m, 1h and 4h |
+| 19 strategy families and a fusion portfolio | Walk-forward 2022-25 and a one-time 2026 holdout |
+| Regimes, six scored analyst engines, forecasts | Causality tests; measured against later returns |
+| Risk engine | 5,000 random cases, each limit on its own, small accounts, invalid inputs |
+| Adversarial review | Each main objection tested for its verdict |
+| Orders and protection | Lost replies, partial fills, rejected stops, duplicate signals, orphan positions, restart |
+| Paper trading equals backtest | Same signals through both, within 0.02R |
+| Live prices | Ran on Binance public spot data with a Coinbase cross-check, including two forced kills |
+| Emergency stop, pause, limits | Automated tests, and clicked in a real browser against the live bot |
+| App | 12 screens at phone and desktop size |
+| Automated test suite | 72 tests, also run on GitHub for every push |
+
+## Built but not proven
+
+- **Binance futures live feed.** Written from Binance's documentation. Binance refuses the build server's location (error 451), so it has not run end to end.
+- **Long live paper trading.** The live feed has run for minutes, not weeks. LONGREPLAY
+- **Docker image and Windows script.** Written, not run.
+- **Installing on a real iPhone or Android phone.** Checked only at phone size in desktop Chrome.
+
+## Not built
+
+- Real-money trading, exchange keys and the two live modes. By design, until a strategy passes.
+- Trailing-stop and conditional order types beyond market, stop and take-profit. Trailing is done by moving the stop.
+- News, on-chain, ETF flow, options and paid data providers.
+- Macro data beyond the Federal Reserve's meeting calendar.
+- Claude, OpenAI, Gemini or Grok integration.
+- Scanning more than four markets, and gold.
+- Automatic retraining, challenger promotion and strategy-decay alerts. Trades and forecasts are recorded, and forecast accuracy is scored.
+- Quantum Lab. Of the experimental ideas, only a Kalman filter and gradient-boosted trees were tested against simpler models.
+- Neural networks, XGBoost, hidden Markov models, pairs trading, and funding or basis arbitrage.
+- Alerts to a closed app, and automatic backups.
+- A public web address.
+
+## Differences from the directive
+
+- SQLite instead of PostgreSQL, TimescaleDB and Redis. One process and four markets do not need them, and it runs on Windows without setup.
+- The name is ALPHA 2, as requested, instead of ALPHA TERMINAL.
+- The app has 12 screens instead of 15. News and Quantum Lab are left out because they would be empty, and the journal sits inside Positions.

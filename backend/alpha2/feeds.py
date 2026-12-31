@@ -131,7 +131,8 @@ class BinanceFeed:
                 self.src[v].update(status="connected", metrics="bars, trades, order book" + (", mark price, funding, liquidations, open interest" if v == "futures" else ""))
                 return
             except Exception as e:
-                self.src[v].update(status="unreachable", error=str(e)[:160])
+                code = getattr(getattr(e, "response", None), "status_code", 0)
+                self.src[v].update(status="unreachable", error="Binance does not serve futures data to this server's location" if code == 451 else str(e)[:160])
         raise RuntimeError("No live market data source is reachable")
 
     def klines(self, s, start_ms, end_ms):
@@ -183,8 +184,10 @@ class BinanceFeed:
         return d.resample("5min").ffill(limit=11)
 
     def filters(self):
+        if self.v == "spot":        # the paper account models perpetuals; spot order minimums would flatter small accounts
+            return {}
         try:
-            info = self.get(VENUES[self.v]["rest"], VENUES[self.v]["info"], **({"symbols": json.dumps(SYMBOLS, separators=(",", ":"))} if self.v == "spot" else {}))
+            info = self.get(VENUES[self.v]["rest"], VENUES[self.v]["info"])
             out = {}
             for x in info["symbols"]:
                 if x["symbol"] in SYMBOLS:

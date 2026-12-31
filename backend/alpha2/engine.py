@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np, pandas as pd
 from . import adversary, brains, features, integrity, oracle, regime, shield
 from .config import Costs, RiskLimits, SYMBOLS, TF_MIN, TREND, VERSION
-from .db import DB
+from .db import DB, LeaseHeld
 from .exchange import PaperExchange
 from .oms import OMS
 from .strategies import BY_NAME
@@ -73,6 +73,7 @@ class Engine:
         self.quote, self.pending = {}, {}
         self.now, self.last_eval = 0, 0
         self.log, self.listeners = deque(maxlen=300), set()
+        self.retry_s = 3.0
         self.stage, self.counts = "starting", {"bars": 0, "evaluations": 0, "candidates": 0, "approved": 0, "rejected": 0, "waiting": 0}
         self.lat = deque(maxlen=200)
         self.tradable = self._strategies()
@@ -145,6 +146,13 @@ class Engine:
                 bk.ex.on_funding(s, float(r.last_funding_rate), float(self.bars[s].close.iloc[-1]))
 
     async def run(self):
+        while True:                                 # after a crash the old lease lapses within 30 seconds
+            try:
+                self.db.take_lease()
+                break
+            except LeaseHeld:
+                self.stage = "standby"
+                await asyncio.sleep(self.retry_s)
         await asyncio.to_thread(self.warm)       # history download must not freeze the app
         last = time.time()
         async for ev in self.feed.events():
@@ -504,7 +512,7 @@ class Engine:
             out.append({"id": k, "name": brains.TITLES[k], "score": v, "weight": w, "ic": ic[k]["24h"]["ic"], "ic_t": ic[k]["24h"]["t"], "evidence": ev[k]})
         rg = self.regime[s, "1h"].iloc[-1]
         q = self.quality[s]
-        sup = [st["name"] for st in self.tradable if (self.reg["families"][st["name"]]["by_regime"].get(rg) or {}).get("mean_r", 0) > 0]
+        sup = [st["name"].replace("_", " ") for st in self.tradable if (self.reg["families"][st["name"]]["by_regime"].get(rg) or {}).get("mean_r", 0) > 0]
         main = self.books[0]
         ops = [{"id": "adaptation", "name": "Market Adaptation", "state": rg, "evidence": [f"ADX {r.adx:.0f}, volatility rank {r.vol_rank:.0%}, band width rank {r.width_rank:.0%}",
                 f"Strategies that were positive in this regime: {', '.join(sup) or 'none'}"]},

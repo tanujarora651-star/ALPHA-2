@@ -83,6 +83,22 @@ def test_restart_keeps_position_and_applies_missed_stop(root, tmp_path, registry
     assert not e2.books[1].ex.positions() and not e2.books[1].oms.open_trades()
 
 
+def test_second_process_stands_by_until_lease_lapses(root, tmp_path, registry, oracle_model):
+    from alpha2.db import DB
+    dead = DB(str(tmp_path / "alpha2.db"))
+    dead.take_lease(ttl=0.6)                            # a crashed process never releases its lease
+    e = make(root, tmp_path, registry, oracle_model, hours=1)
+    e.retry_s = 0.1
+
+    async def go():
+        t = asyncio.create_task(e.run())
+        await asyncio.sleep(0.3)
+        assert e.stage == "standby" and not e.bars
+        await t
+    asyncio.run(go())
+    assert e.counts["bars"] == 48
+
+
 def test_bad_data_stops_entries(root, tmp_path, registry, oracle_model):
     e = make(root, tmp_path, registry, oracle_model)
     e.warm()
