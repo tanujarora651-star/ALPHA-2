@@ -1,0 +1,2 @@
+{ "name": "ALPHA 2", "short_name": "ALPHA 2", "description": "Paper-trading and market research system", "start_url": "/", "display": "standalone", "background_color": "#07090d", "theme_color": "#07090d",
+  "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }, { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }] }

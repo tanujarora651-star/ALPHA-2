@@ -6,7 +6,7 @@ An autonomous trading research and paper-trading system for BTC, ETH, SOL and BN
 
 ## Run it
 
-**Windows:** install [Python 3.13](https://www.python.org/downloads/) and [Node.js 22](https://nodejs.org), then run `powershell -ExecutionPolicy Bypass -File start.ps1`. The password is printed once in the window.
+**Windows:** install [Python 3.13](https://www.python.org/downloads/), then run `powershell -ExecutionPolicy Bypass -File start.ps1`. The password is printed once in the window.
 
 **Docker:** put `ALPHA2_PASSWORD=...` in a `.env` file, then run `docker compose up -d --build`.
 
@@ -30,5 +30,5 @@ To watch recorded data instead (after the download step in the research guide): 
 | `adversary.py`, `shield.py` | Trade review and the risk engine |
 | `exchange.py`, `oms.py`, `position.py` | Paper exchange, orders and exits |
 | `engine.py`, `api.py`, `db.py` | Main loop, API and journal |
-| `frontend/` | Installable web app |
+| `frontend/` | Installable web app. `frontend/out` is the finished build, kept in the repository so that running the bot does not need Node.js. After changing the app, run `npm ci && npm run build` there and commit `out` |
 | `tests/` | `python -m pytest` |

@@ -37,12 +37,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
       - name: Start script brings the bot up
         shell: powershell
         env: { ALPHA2_NO_BROWSER: "1", ALPHA2_PASSWORD: ci-only }
         run: |
+          $env:PATH = ($env:PATH -split ";" | Where-Object { $_ -notmatch "nodejs" }) -join ";"
+          if (Get-Command npm -ErrorAction SilentlyContinue) { Write-Host "npm still on PATH"; exit 1 }
           $p = Start-Process powershell -PassThru -NoNewWindow -ArgumentList "-ExecutionPolicy","Bypass","-File","start.ps1"
           foreach ($i in 1..80) {
             Start-Sleep 5

@@ -6,7 +6,7 @@ if (-not (Test-Path .venv)) { python -m venv .venv }
 & .venv\Scripts\python -m pip install -q -r backend\requirements.txt
 if ($LASTEXITCODE) { throw "Python packages failed to install" }
 if (-not (Test-Path frontend\out)) {
-  if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw "Install Node.js 22 from nodejs.org first" }
+  if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw "The finished app in frontend\out is missing. Restore it with: git checkout -- frontend/out" }
   Push-Location frontend; npm ci --no-audit --no-fund; npm run build; Pop-Location
 }
 if (-not $env:ALPHA2_NO_BROWSER) { Start-Process "http://localhost:8420" }
