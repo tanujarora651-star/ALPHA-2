@@ -106,6 +106,8 @@ class Desk:
         self.issue[s], self.good[s] = (f"{holes} gaps in the minute history" if holes else ""), 0
         self.refresh(s, M.MIN)
         self.follow(s)
+        if self.source == "live" and not holes:
+            self.backfill(s)
 
     # --- each closed minute
     def on_bar(self, s, ts, bar, wall=None):
@@ -159,15 +161,50 @@ class Desk:
             side = int(g.side.iloc[-1])
             if not side:
                 continue
-            r = f.iloc[-1]
-            pl = M.plan(float(r.close), side, float(g.level.iloc[-1]), float(r.atr), mode, tf, self.costs)
-            why = f"Data problem: {self.issue[s]}" if self.issue[s] else "" if pl["eligible"] else self._poor(pl)
-            q, late = self.live(s), wall - ms(close)
-            cx = {**self._reasons(fam, mode, side, r, pl, q), "bid": q.get("bid"), "ask": q.get("ask"), "spread_bps": q.get("spread_bps"), "late_ms": late}
-            self.db.x("INSERT OR IGNORE INTO signals VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL)", f"{s}|{cfg}|{ms(close)}", self.source, getattr(self.feed, "v", None) or self.source, M.RULES, s, mode, fam, tf, cfg, side, ms(close), wall,
-                      int(self.source == "live" and 0 <= late + 2000 <= LATE_MS and not why), "SKIPPED" if why else "WAITING", why, json.dumps(pl), json.dumps(cx, default=float))
+            self._record(s, cfg, f.iloc[-1], side, float(g.level.iloc[-1]), wall, self.source, self.issue[s])
+        self.db.put(f"seen:{s}", ms(close))
         if ms(close) % 86_400_000 == 0:
             self.db.x("DELETE FROM signals WHERE status='SKIPPED' AND ts<?", ms(close) - 14 * 86_400_000)
+
+    def _record(self, s, cfg, r, side, level, wall, source, issue=""):
+        """Write a setup down. The id is made of market, rule and candle, so the same setup can exist only once."""
+        fam, mode, tf, _ = M.parse(cfg)
+        ts = ms(r.close_ts)
+        pl = M.plan(float(r.close), side, level, float(r.atr), mode, tf, self.costs)
+        why = f"Data problem: {issue}" if issue else "" if pl["eligible"] else self._poor(pl)
+        q, late = self.live(s) if source == "live" else {}, wall - ts
+        cx = {**self._reasons(fam, mode, side, r, pl, q), "bid": q.get("bid"), "ask": q.get("ask"), "spread_bps": q.get("spread_bps"), "late_ms": late}
+        self.db.x("INSERT OR IGNORE INTO signals VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL)", f"{s}|{cfg}|{ts}", source, getattr(self.feed, "v", None) or self.source, M.RULES, s, mode, fam, tf, cfg, side, ts, wall,
+                  int(source == "live" and -2000 <= late <= LATE_MS and not why), "SKIPPED" if why else "WAITING", why, json.dumps(pl), json.dumps(cx, default=float))
+        return pl
+
+    def backfill(self, s, hours=24):
+        """Setups from the last day that nobody was watching for, worked out afterwards from the real minutes.
+        They fill the screen with something true, are labelled as such, and never count as evidence."""
+        b = self.m1[s]
+        end = ms(b.index[-1] + M1)
+        start = max(end - hours * 3_600_000, self.db.get(f"seen:{s}", 0))
+        busy = {r["cfg"] for r in self.db.rows("SELECT cfg FROM signals WHERE symbol=? AND status IN ('WAITING','OPEN')", s)}
+        t0, o = ms(b.index[0]), [b[k].tolist() for k in ("open", "high", "low", "close")]
+        for tf in {M.parse(c)[2] for _, c, _ in self.units}:
+            f = M.build(b.iloc[-(hours * 60 + max(2200, 700 * M.MIN[tf])):], tf, {t: self.ctx[s, t] for t in ("1h", "4h")})
+            for _, cfg, _ in self.units:
+                fam, _, tf2, p = M.parse(cfg)
+                if tf2 != tf or cfg in busy or fam in M.BASELINES:
+                    continue
+                g, free = M.signals(f, fam, p), start + 1
+                for i in np.flatnonzero(g.side.to_numpy()):
+                    ts = ms(f.close_ts.iloc[i])
+                    if ts < free or ts >= end:
+                        continue
+                    pl = self._record(s, cfg, f.iloc[i], int(g.side.iloc[i]), float(g.level.iloc[i]), int(time.time() * 1000), "backfill")
+                    if pl["eligible"]:
+                        x = M.play(*o, (ts - t0) // 60_000, len(b), pl)
+                        if x["status"] in ("OPEN", "WAITING"):
+                            break
+                        free = ts + pl["expiry_min"] * 60_000 if x["status"] == "MISSED" else t0 + (x["exit_i"] + 1) * 60_000
+        self.db.put(f"seen:{s}", end)
+        self.follow(s)
 
     @staticmethod
     def _poor(p):
@@ -342,9 +379,8 @@ class Desk:
                 row["vol_rank"], row["atr_pct"] = f.vol_rank, f.atr_pct
             mk.append(row)
         act = self.db.rows("SELECT * FROM signals WHERE status IN ('WAITING','OPEN') AND family NOT IN ('random_entry','simple_momentum') ORDER BY ts DESC")
-        rec = self.db.rows("SELECT * FROM signals WHERE status NOT IN ('WAITING','OPEN') AND family NOT IN ('random_entry','simple_momentum') AND ts>? ORDER BY ts DESC LIMIT 60", int(time.time() * 1000) - 86_400_000)
         return {"available": True, "stage": self.stage, "error": self.error, "feed": getattr(self.feed, "name", self.source), "venue": getattr(self.feed, "v", None), "source": self.source, "wall": int(time.time() * 1000), "since": self.since, "rules": M.RULES,
-                "rules_match": self.ev["rules"] == M.RULES, "markets": mk, "setups": [self.card(r, pr) for r in act + rec], "sources": list(self.feed.src.values()) if hasattr(self.feed, "src") else []}
+                "rules_match": self.ev["rules"] == M.RULES, "markets": mk, "setups": [self.card(r, pr) for r in act], "sources": list(self.feed.src.values()) if hasattr(self.feed, "src") else []}
 
     def candles(self, s, tf):
         b = self.m1[s].iloc[-max(4320, 520 * M.MIN[tf]):]
@@ -373,7 +409,8 @@ class Desk:
         q, a = "SELECT * FROM signals WHERE family NOT IN ('random_entry','simple_momentum')", []
         for k, v in (("symbol", symbol), ("mode", mode), ("status", status)):
             if v:
-                q, a = q + f" AND {k}=?", a + [v]
+                v = v.split(",")
+                q, a = q + f" AND {k} IN ({','.join('?' * len(v))})", a + v
         if before:
             q, a = q + " AND ts<?", a + [before]
         pr = self.proofs()

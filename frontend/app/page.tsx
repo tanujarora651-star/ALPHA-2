@@ -1,14 +1,15 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, BrainCircuit, CandlestickChart, FlaskConical, Gauge, Layers, LineChart, Network as Net, Radar, Settings as Cog, ShieldCheck, Telescope, Wallet } from "lucide-react";
+import { Activity, BrainCircuit, CandlestickChart, Crosshair, FlaskConical, Gauge, Layers, LineChart, Network as Net, Radar, Settings as Cog, ShieldCheck, Telescope, Wallet } from "lucide-react";
 import { Any, get, post, time, useLive, words } from "@/lib/api";
 import { Btn, Tag } from "@/components/ui";
 import { Bot, Command, Engines, Liquidity, Network, Oracle, Performance, Positions, Risk, Settings, Strategies } from "@/components/screens";
 import { Charts } from "@/components/chart";
+import { Signals } from "@/components/signals";
 
 const NAV: [string, string, Any, Any][] = [
-  ["command", "Command", Gauge, Command], ["bot", "Bot", Activity, Bot], ["charts", "Charts", CandlestickChart, Charts], ["positions", "Positions", Wallet, Positions],
-  ["engines", "Analysts", BrainCircuit, Engines], ["oracle", "Forecasts", Telescope, Oracle], ["liquidity", "Liquidity", Radar, Liquidity], ["strategies", "Strategies", FlaskConical, Strategies],
+  ["command", "Command", Gauge, Command], ["signals", "Signals", Crosshair, Signals], ["charts", "Charts", CandlestickChart, Charts], ["positions", "Positions", Wallet, Positions],
+  ["bot", "Bot", Activity, Bot],  ["engines", "Analysts", BrainCircuit, Engines], ["oracle", "Forecasts", Telescope, Oracle], ["liquidity", "Liquidity", Radar, Liquidity], ["strategies", "Strategies", FlaskConical, Strategies],
   ["performance", "Performance", LineChart, Performance], ["risk", "Risk", ShieldCheck, Risk], ["network", "Data", Net, Network], ["settings", "Settings", Cog, Settings]];
 const MAIN = NAV.slice(0, 4), MORE = NAV.slice(4);
 
@@ -49,6 +50,6 @@ export default function App() {
         {inMore && <div className="scrollx -mx-3 flex gap-1 px-3 pb-2 lg:hidden">{MORE.map(([k, t]) => <a key={k} href={`#${k}`} ref={k === tab ? (n) => { n?.scrollIntoView({ block: "nearest", inline: "center" }); } : undefined} aria-current={k === tab ? "page" : undefined} className={`flex min-h-10 items-center rounded-md px-3 text-[14px] font-medium whitespace-nowrap ${k === tab ? "bg-raise text-ink" : "text-dim"}`}>{t}</a>)}</div>}</header>
       <main className="px-3 pt-3 pb-[calc(84px+env(safe-area-inset-bottom))] sm:px-5 lg:pb-8">{state && conn === "lost" && <div role="alert" className="panel mb-3 border-warn/50 p-4 text-[14px]"><b className="font-semibold text-warn">Prices have stopped.</b> {note || "The bot is not answering"}. Check that your PC is awake. To start the bot again, open <b className="font-semibold">Start ALPHA 2</b> in the ALPHA-2 folder on the PC and leave its window open. This page reconnects by itself.</div>}{state ? <Screen key={tab} state={state} setState={setState} log={log} symbol={symbol} setSymbol={setSymbol} go={go} /> : <div className="panel p-6 text-[14px] text-dim">{note || "Connecting to the trading engine"}</div>}</main>
     </div>
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-void/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">{[...MAIN, ["engines", "Intelligence", BrainCircuit] as Any].map(([k, t, I]: Any) => { const on = k === tab || (k === "engines" && inMore); return <a key={k} href={`#${k}`} aria-current={on ? "page" : undefined} className={`flex min-h-15 flex-col items-center justify-center gap-1 text-[12px] font-medium ${on ? "text-cy" : "text-dim"}`}><I size={20} />{t}</a>; })}</nav>
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-void/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">{[...MAIN, ["engines", "More", BrainCircuit] as Any].map(([k, t, I]: Any) => { const on = k === tab || (k === "engines" && inMore); return <a key={k} href={`#${k}`} aria-current={on ? "page" : undefined} className={`flex min-h-15 flex-col items-center justify-center gap-1 text-[12px] font-medium ${on ? "text-cy" : "text-dim"}`}><I size={20} />{t}</a>; })}</nav>
   </div>;
 }

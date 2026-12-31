@@ -87,13 +87,14 @@ def test_duplicate_and_replayed_bars_change_nothing(played, data):
 
 
 def test_restart_finishes_what_was_open(tmp_path, ev, data, played):
-    """Stop in the middle, start again later: open setups get the outcome they would have had, and missed setups are not invented."""
+    """Stop in the middle, start again later: open setups get the outcome they would have had, and setups from the gap never count."""
     d = make(tmp_path, ev, data)
     feed_bars(d, data, END, END + 300)
     before = {r["id"] for r in d.db.rows("SELECT id FROM signals")}
     e = make(tmp_path, ev, data, END + 700)
     after = {r["id"]: r for r in e.db.rows("SELECT * FROM signals")}
-    assert set(after) == before
+    new = [r for i, r in after.items() if i not in before]
+    assert before <= set(after) and new and all(r["source"] == "backfill" and not r["counts"] and r["ts"] > D.ms(data.index[END + 299]) for r in new)
     ref = {r["id"]: r for r in played.db.rows("SELECT * FROM signals")}
     same = [i for i in after if i in ref and ref[i]["status"] == "CLOSED"]
     assert same and all(after[i]["net_r"] == pytest.approx(ref[i]["net_r"]) for i in same)
@@ -106,12 +107,26 @@ def test_only_live_timely_healthy_rows_count(tmp_path, ev, data):
     hole = data.drop(data.index[END + 3])
     feed_bars(bad, hole, END, END + 25)
     for d in (late, rep, bad):
-        r = d.db.rows("SELECT counts, status, why FROM signals")
-        assert r and not any(x["counts"] for x in r[(1 if d is bad else 0):] if d is not bad or x["why"].startswith("Data"))
+        r = d.db.rows("SELECT counts, why FROM signals")
+        assert r and not any(x["counts"] for x in r if d is not bad or x["why"].startswith("Data"))
     assert "minutes missing" in bad.issue[SYMBOLS[0]]
     assert any(r["why"].startswith("Data problem") for r in bad.db.rows("SELECT why FROM signals"))
     f = late.forward()
     assert all(x["n"] == 0 and not x["ready"] for x in f.values())
+
+
+def test_backfill_is_true_labelled_and_never_counts(tmp_path, ev, data, played):
+    """Worked out afterwards, a setup has the same plan and outcome as when it was seen live, but no weight."""
+    d = make(tmp_path, ev, data, END + 700)
+    rows = {r["id"]: r for r in d.db.rows("SELECT * FROM signals")}
+    live = {r["id"]: r for r in played.db.rows("SELECT * FROM signals WHERE source='live' AND family NOT IN ('random_entry','simple_momentum')")}
+    assert rows and all(r["source"] == "backfill" and r["counts"] == 0 for r in rows.values()) and all(f["n"] == 0 for f in d.forward().values())
+    both = [i for i in live if i in rows and live[i]["status"] == rows[i]["status"]]
+    assert len(both) > 0.8 * len(live)
+    for i in both:
+        assert json.loads(rows[i]["plan"])["stop"] == pytest.approx(json.loads(live[i]["plan"])["stop"], rel=1e-6)
+        assert rows[i]["net_r"] == pytest.approx(live[i]["net_r"], abs=1e-3)
+    make(tmp_path / "again", ev, data, END + 700).start(SYMBOLS[0], data.iloc[:END + 700])
 
 
 def test_corrupt_bar_is_refused_and_a_hole_voids_open_setups(tmp_path, ev, data):
