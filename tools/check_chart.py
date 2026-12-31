@@ -24,7 +24,7 @@ async def m():
         t0=await crop(tx); await g.mouse.move(x,y)
         for _ in range(4): await g.mouse.wheel(0,-240); await g.wait_for_timeout(60)
         t1=await crop(tx); ok['wheel zooms']=t0!=t1; await g.screenshot(path=f'{out}/2-zoom.png')
-        await g.mouse.move(x,y); await g.mouse.down(); await g.mouse.move(x+260,y,steps=10); await g.mouse.up(); t2=await crop(tx); ok['drag sideways']=t1!=t2
+        await g.mouse.move(x,y); await g.mouse.down(); await g.mouse.move(x+260,y,steps=2); await g.mouse.up(); t2=await crop(tx); ok['drag sideways']=t1!=t2
         await g.wait_for_timeout(3500); ok['place kept while data arrives']=t2==await crop(tx)
         p1=await crop(axis); await g.mouse.move(x,y); await g.mouse.down(); await g.mouse.move(x,y+110,steps=10); await g.mouse.up(); p2=await crop(axis); ok['drag up/down']=p1!=p2; await g.screenshot(path=f'{out}/3-drag.png')
         await g.wait_for_timeout(3500); ok['height kept while data arrives']=p2==await crop(axis)

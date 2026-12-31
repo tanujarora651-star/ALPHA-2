@@ -131,6 +131,10 @@ def make_app(eng: Engine, web: Path | None = None, password: str | None = None) 
     async def state():
         return {**clean(eng.snapshot()), "app": build}
 
+    @app.get("/api/setups/all", dependencies=R)
+    async def every_setup():
+        return clean([{"symbol": s, **x} for s in SYMBOLS for x in setups.latest(eng, s)])
+
     @app.get("/api/setups", dependencies=R)
     async def setup(s: str = Depends(sym)):
         return clean(setups.latest(eng, s))

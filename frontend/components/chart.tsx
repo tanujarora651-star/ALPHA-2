@@ -31,9 +31,9 @@ class Overlay {
   }
 }
 
-const STATE: Record<string, [string, string]> = { position: ["Paper trade open", "good"], waiting: ["New signal", "cy"], running: ["Signal active, not traded", "warn"], closed: ["Last signal finished", "mute"], none: ["No signal", "mute"] };
+export const STATE: Record<string, [string, string]> = { position: ["Paper trade open", "good"], waiting: ["New signal", "cy"], running: ["Signal active, not traded", "warn"], closed: ["Last signal finished", "mute"], none: ["No signal", "mute"] };
 const WHY: Record<string, string> = { stop: "hit its stop", trail_stop: "closed on the trailing stop", tp3: "reached its last target", time: "ran out of time" };
-const ACTIVE = ["position", "waiting", "running"];
+export const ACTIVE = ["position", "waiting", "running"];
 
 function SetupRow({ x, on, pick }: { x: Any; on: boolean; pick: () => void }) {
   const [t, kind] = STATE[x.state], act = ACTIVE.includes(x.state);
@@ -55,13 +55,14 @@ export function Charts({ state, symbol, setSymbol }: { state: Any; symbol: strin
   const { data: sets, error: setsErr, reload: again } = useApi(`/api/setups?symbol=${symbol}`, 15000);
   const box = useRef<HTMLDivElement>(null), r = useRef<Any>(null);
   const cur = sets && (sets.find((x: Any) => x.strategy === pick && x.entry) || (pick ? null : ACTIVE.map((k) => sets.find((x: Any) => x.state === k)).find(Boolean)));
+  const [wall, setWall] = useState(0), tick = useRef({ p: 0, up: true });
   const price = live ? live[4] : m?.price, stale = m && m.age_s > 20;
 
   useEffect(() => {
     const el = box.current; if (!el) return;
     const off = -new Date().getTimezoneOffset() * 60, loc = (t: Any) => new Date((t + off) * 1000).toISOString();
     const chart = createChart(el, { autoSize: true, layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#9aa7b8", fontFamily: "IBM Plex Mono, monospace", fontSize: 11, panes: { separatorColor: "#1d2531" } },
-      grid: { vertLines: { color: "#12171f" }, horzLines: { color: "#12171f" } }, rightPriceScale: { borderColor: "#1d2531" }, crosshair: { mode: 0 },
+      grid: { vertLines: { color: "#12171f" }, horzLines: { color: "#12171f" } }, rightPriceScale: { borderColor: "#1d2531" }, crosshair: { mode: 0 }, handleScale: { mouseWheel: false }, handleScroll: { mouseWheel: false, pressedMouseMove: false },
       localization: { timeFormatter: (t: Any) => loc(t).slice(0, 16).replace("T", " ") }, timeScale: { borderColor: "#1d2531", timeVisible: true, tickMarkFormatter: (t: Any, k: number) => (k < 3 ? loc(t).slice(5, 10) : loc(t).slice(11, 16)) } });
     const cs = chart.addSeries(CandlestickSeries, { upColor: "#34d399", downColor: "#fb7185", wickUpColor: "#34d399", wickDownColor: "#fb7185", borderVisible: false });
     const line = (color: string, w: 1 | 2 = 1) => chart.addSeries(LineSeries, { color, lineWidth: w, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
@@ -70,19 +71,42 @@ export function Charts({ state, symbol, setSymbol }: { state: Any; symbol: strin
     const cvd = chart.addSeries(LineSeries, { color: "#22d3ee", lineWidth: 2, priceLineVisible: false, priceFormat: { type: "volume" } }, 2);
     chart.panes()[0].setStretchFactor(6); chart.panes()[1].setStretchFactor(1); chart.panes()[2].setStretchFactor(1.4);
     const ov = new Overlay(); cs.attachPrimitive(ov as Any);
-    r.current = { chart, cs, e50, e200, vw, vol, cvd, ov, marks: createSeriesMarkers(cs, []), lines: [] as Any[], key: "", first: 0, last: 0 };
-    // The library ignores up and down drags while the price scale fits itself, so a drag switches fitting off.
-    let y0: number | null = null, was = true;
-    const auto = (on: boolean) => cs.priceScale().applyOptions({ autoScale: on });
-    const down = (e: PointerEvent) => { const b = el.getBoundingClientRect(); if (e.button || e.clientX > b.right - chart.priceScale("right").width()) return; y0 = e.clientY; was = !!cs.priceScale().options().autoScale; auto(false); };
-    const up = (e: PointerEvent) => { if (y0 == null) return; const far = Math.abs(e.clientY - y0) > 10; y0 = null; if (!far && was) auto(true); setTimeout(() => setFree(!cs.priceScale().options().autoScale), 0); };
-    el.addEventListener("pointerdown", down, true); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+    r.current = { chart, cs, e50, e200, vw, vol, cvd, ov, marks: createSeriesMarkers(cs, []), lines: [] as Any[], key: "", first: 0, last: 0, touched: false };
+    // Our own mouse drag: the library drops the first moves, which loses quick drags, and ignores up and down while the scale fits itself.
+    const ps = () => cs.priceScale(), sync = () => setTimeout(() => setFree(!ps().options().autoScale), 0);
+    let g: Any = null, was = true;
+    const down = (e: PointerEvent) => {
+      const b = el.getBoundingClientRect(), v = chart.timeScale().getVisibleLogicalRange();
+      if (e.button || !v || !(e.target instanceof HTMLCanvasElement) || e.clientX > b.right - ps().width() || e.clientY > b.bottom - chart.timeScale().height()) return;
+      r.current.touched = true; was = !!ps().options().autoScale;
+      if (e.pointerType === "touch") { ps().applyOptions({ autoScale: false }); g = { touch: true, y: e.clientY }; return; }
+      const h = chart.panes()[0].getHeight(); g = { x: e.clientX, y: e.clientY, v, h, w: Math.max(50, chart.timeScale().width()), p: e.clientY - b.top < h ? ps().getVisibleRange() : null, up: false };
+    };
+    const move = (e: PointerEvent) => {
+      if (!g || g.touch) return;
+      const dx = ((e.clientX - g.x) / g.w) * (g.v.to - g.v.from), dy = e.clientY - g.y;
+      chart.timeScale().setVisibleLogicalRange({ from: g.v.from - dx, to: g.v.to - dx });
+      if (g.p && (g.up || Math.abs(dy) > 12)) { g.up = true; const m = ps().options().scaleMargins, d = (dy / (g.h * (1 - m.top - m.bottom))) * (g.p.to - g.p.from); ps().setVisibleRange({ from: g.p.from + d, to: g.p.to + d }); }
+    };
+    const up = (e: PointerEvent) => { if (!g) return; if (g.touch && Math.abs(e.clientY - g.y) <= 10 && was) ps().applyOptions({ autoScale: true }); g = null; sync(); };
+    el.addEventListener("pointerdown", down, true); window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+    // Our own wheel: the library caps each step, which makes touchpads and fine wheels feel dead.
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault(); const t = chart.timeScale(), v = t.getVisibleLogicalRange(), k = r.current; if (!v || !k) return; k.touched = true;
+      const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 300 : 1, dx = (e.shiftKey ? e.deltaY : e.deltaX) * unit, dy = e.shiftKey ? 0 : e.deltaY * unit, w = v.to - v.from, W = Math.max(50, t.width());
+      if (Math.abs(dx) > Math.abs(dy)) { const m = (dx / W) * w; t.setVisibleLogicalRange({ from: v.from + m, to: v.to + m }); return; }
+      const f = Math.exp(Math.max(-240, Math.min(240, dy)) * (e.ctrlKey ? 0.01 : 0.0022)), nw = Math.max(8, Math.min(k.times?.length + 60 || 1000, w * f)), at = Math.max(0, Math.min(1, (e.clientX - el.getBoundingClientRect().left) / W));
+      t.setVisibleLogicalRange({ from: v.from + (w - nw) * at, to: v.to - (w - nw) * (1 - at) });
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    const ro = new ResizeObserver(() => requestAnimationFrame(() => { const k = r.current; if (k?.n && !k.touched) k.chart.timeScale().setVisibleLogicalRange({ from: k.n - 110, to: k.n + 8 }); }));
+    ro.observe(el);
     setReady(true);
-    return () => { window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); chart.remove(); r.current = null; setReady(false); };
+    return () => { ro.disconnect(); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); chart.remove(); r.current = null; setReady(false); };
   }, []);
 
-  const fit = useCallback(() => { const k = r.current; if (!k) return; k.cs.priceScale().applyOptions({ autoScale: true }); setFree(false); k.chart.timeScale().setVisibleLogicalRange({ from: k.n - 130, to: k.n + 6 }); }, []);
-  const zoom = (f: number) => { const t = r.current?.chart.timeScale(), v = t?.getVisibleLogicalRange(); if (!v) return; const w = Math.max(8, (v.to - v.from) * f), end = Math.min(v.to, r.current.n + 6); t.setVisibleLogicalRange({ from: end - w, to: end }); };
+  const fit = useCallback(() => { const k = r.current; if (!k) return; k.cs.priceScale().applyOptions({ autoScale: true }); setFree(false); k.touched = false; k.chart.timeScale().setVisibleLogicalRange({ from: k.n - 110, to: k.n + 8 }); }, []);
+  const zoom = (f: number) => { const t = r.current?.chart.timeScale(), v = t?.getVisibleLogicalRange(); if (!v) return; r.current.touched = true; const w = Math.max(8, (v.to - v.from) * f), end = Math.min(v.to, r.current.n + 6); t.setVisibleLogicalRange({ from: end - w, to: end }); };
 
   useEffect(() => {
     const k = r.current; if (!k || !data) return;
@@ -128,25 +152,28 @@ export function Charts({ state, symbol, setSymbol }: { state: Any; symbol: strin
 
   useEffect(() => {      // while the scale fits itself, keep the levels near the price in view without flattening the candles
     const k = r.current; if (!k) return;
-    k.cs.applyOptions({ autoscaleInfoProvider: (base: Any) => { const b = base(); if (!b?.priceRange || !cur) return b; const { minValue: lo, maxValue: hi } = b.priceRange, w = (hi - lo) * 1.1, v = [cur.entry, cur.first_stop, ...cur.tps].filter((x: number) => x > lo - w && x < hi + w); return { ...b, priceRange: { minValue: Math.min(b.priceRange.minValue, ...v), maxValue: Math.max(b.priceRange.maxValue, ...v) } }; } });
+    k.cs.applyOptions({ autoscaleInfoProvider: (base: Any) => { const b = base(); if (!b?.priceRange || !cur) return b; const { minValue: lo, maxValue: hi } = b.priceRange, w = (hi - lo) * 0.45, v = [cur.entry, cur.first_stop, ...cur.tps].filter((x: number) => x > lo - w && x < hi + w); return { ...b, priceRange: { minValue: Math.min(b.priceRange.minValue, ...v), maxValue: Math.max(b.priceRange.maxValue, ...v) } }; } });
   }, [cur, ready]);
 
-  const Tg = ({ k, t }: { k: keyof typeof show; t: string }) => <button aria-pressed={show[k]} onClick={() => setShow({ ...show, [k]: !show[k] })} className={`min-h-10 rounded-md border px-3 text-[13px] ${show[k] ? "border-cy/40 text-ink" : "border-line text-faint"}`}>{t}</button>;
+  useEffect(() => { const t = setInterval(() => setWall(Date.now()), 1000); return () => clearInterval(t); }, []);
+  if (price && price !== tick.current.p) tick.current = { p: price, up: price >= tick.current.p };     // eslint-disable-line react-hooks/refs
+  const secs = { "5m": 300, "15m": 900, "1h": 3600, "4h": 14400 }[tf] as number, left = wall ? secs - (Math.floor(wall / 1000) % secs) : 0, two = (n: number) => String(n).padStart(2, "0");
+  const Tg = ({ k, t }: { k: keyof typeof show; t: string }) => <button aria-pressed={show[k]} onClick={() => setShow({ ...show, [k]: !show[k] })} className={`min-h-9 shrink-0 rounded-md border px-2.5 text-[13px] whitespace-nowrap ${show[k] ? "border-cy/40 text-ink" : "border-line text-faint"}`}>{t}</button>;
   const Ic = ({ label, on, children }: { label: string; on: () => void; children: React.ReactNode }) => <button aria-label={label} title={label} onClick={on} className="grid size-11 place-items-center rounded-lg border border-line hover:bg-raise">{children}</button>;
-  return <div className={full ? "fixed inset-0 z-50 flex flex-col gap-2 bg-void p-2 pt-[max(8px,env(safe-area-inset-top))]" : "space-y-3"}>
+  return <div className={full ? "fixed inset-0 z-50 flex flex-col gap-2 bg-void p-2 pt-[max(8px,env(safe-area-inset-top))]" : "space-y-2"}>
     <div className="flex flex-wrap items-center gap-2">
       <Seg label="Market" value={symbol} onChange={(s) => { setPick(""); setSymbol(s); }} options={state.markets.map((x: Any) => x.symbol).sort().map((s: string) => [s, coin(s)])} />
       <Seg label="Timeframe" value={tf} onChange={setTf} options={["5m", "15m", "1h", "4h"].map((x) => [x, x])} />
-      <div className="ml-auto text-right"><div data-testid="price" className="num text-[20px] leading-6 font-medium">{px(price)}</div><div className={`text-[12px] ${stale ? "text-warn" : "text-dim"}`}>{stale ? `No new price for ${Math.round(m.age_s)}s` : "Live price"}</div></div>
+      <div className="ml-auto text-right"><div data-testid="price" className={`num text-[20px] leading-6 font-medium ${tick.current.up ? "text-up" : "text-dn"}`}>{px(price)}</div><div className={`text-[12px] ${stale ? "text-warn" : "text-dim"}`}>{stale ? `No new price for ${Math.round(m.age_s)}s` : `Live, candle closes in ${left >= 3600 ? `${Math.floor(left / 3600)}:` : ""}${two(Math.floor(left / 60) % 60)}:${two(left % 60)}`}</div></div>
       <Ic label="Zoom in" on={() => zoom(0.7)}><Plus size={18} /></Ic><Ic label="Zoom out" on={() => zoom(1.4)}><Minus size={18} /></Ic>
       <button onClick={fit} className={`flex min-h-11 items-center gap-2 rounded-lg border px-3 text-[14px] font-medium hover:bg-raise ${free ? "border-cy/50 text-cy" : "border-line"}`}><MoveVertical size={16} />Fit</button>
       <Ic label={full ? "Exit full screen" : "Full screen"} on={() => setFull(!full)}>{full ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</Ic>
     </div>
-    <div className="flex flex-wrap items-center gap-2 text-[13px] text-dim"><Tg k="zones" t="Gaps and order blocks" /><Tg k="profile" t="Volume profile" /><Tg k="averages" t="Averages" />
-      {show.averages && <span className="flex gap-3">{[["#22d3ee", "EMA 50"], ["#a78bfa", "EMA 200"], ["#fbbf24", "VWAP"]].map(([c, t]) => <span key={t} className="flex items-center gap-1.5"><i className="h-0.5 w-3.5" style={{ background: c }} />{t}</span>)}</span>}</div>
+    <div className="scrollx flex items-center gap-2 text-[13px] text-dim"><Tg k="zones" t="Gaps and order blocks" /><Tg k="profile" t="Volume profile" /><Tg k="averages" t="Averages" />
+      {show.averages && <span className="flex shrink-0 gap-3 whitespace-nowrap">{[["#22d3ee", "EMA 50"], ["#a78bfa", "EMA 200"], ["#fbbf24", "VWAP"]].map(([c, t]) => <span key={t} className="flex items-center gap-1.5"><i className="h-0.5 w-3.5" style={{ background: c }} />{t}</span>)}</span>}</div>
     <div data-testid="setup" className="flex flex-wrap items-center gap-2 text-[14px]">{cur ? <><Tag kind={STATE[cur.state][1]}>{STATE[cur.state][0]}</Tag><span>{cur.side > 0 ? "Long" : "Short"} {coin(symbol)}, {words(cur.strategy)}</span>{cur.proof !== "VALIDATED" && <Tag kind="uv">Unproven strategy</Tag>}<span className="num text-[13px] text-dim">Entry {px(cur.entry)}, {cur.state !== "closed" && Math.abs(cur.stop - cur.first_stop) > 1e-9 ? "stop moved to" : "stop"} <span className="text-dn">{px(cur.state === "closed" ? cur.first_stop : cur.stop)}</span>, targets <span className="text-up">{cur.tps.map(px).join(" / ")}</span></span>{cur.timeframe !== tf && <button onClick={() => setTf(cur.timeframe)} className="min-h-10 rounded-md border border-line px-3 text-[13px] font-medium text-dim hover:text-ink">See it on {cur.timeframe}</button>}</> : sets ? <span className="text-dim">No active setup on {coin(symbol)}. The reasons are listed below the chart.</span> : <span className="text-dim">{setsErr || "Loading setups"}</span>}</div>
-    <div className={`panel relative overflow-hidden ${full ? "min-h-0 flex-1" : "h-[62dvh] min-h-[380px]"}`}><div ref={box} data-testid="chart" className="absolute inset-0" />{!data && <div className="absolute inset-3"><Wait error={error || "Loading candles"} /></div>}</div>
-    {!full && <p className="text-[13px] text-faint">Scroll the wheel to zoom and drag to move in any direction. Fit returns to the latest candles. The last candle is still forming. Below the price: volume, then cumulative volume delta from exchange-reported taker trades. Structure labels appear three bars after a swing, once it is confirmed.</p>}
+    <div className={`panel relative overflow-hidden ${full ? "min-h-0 flex-1" : "h-[calc(100dvh-310px)] min-h-[340px] lg:h-[calc(100dvh-215px)]"}`}><div ref={box} data-testid="chart" className="absolute inset-0" />{!data && <div className="absolute inset-3"><Wait error={error || "Loading candles"} /></div>}</div>
+    {!full && <p className="text-[13px] text-faint">Wheel or pinch to zoom, drag to move in any direction, swipe sideways to go back in time. Fit returns to the latest candles. The last candle is still forming. Below the price: volume, then cumulative volume delta from exchange-reported taker trades. Structure labels appear three bars after a swing, once it is confirmed.</p>}
     {!full && <Panel title={`Trade setups on ${coin(symbol)}`}>{sets ? <><ul>{sets.map((x: Any) => <SetupRow key={x.strategy} x={x} on={cur?.strategy === x.strategy} pick={() => setPick(cur?.strategy === x.strategy ? "-" : x.strategy)} />)}</ul><p className="mt-3 border-t border-line pt-3 text-[13px] text-faint">Unproven means the strategy has not passed every validation test. These signals only ever trade simulated money.</p></> : <Empty>{setsErr || "Loading setups"}</Empty>}</Panel>}
     {!full && data && <Panel title="Levels"><div className="scrollx"><table><tbody>{[["50-bar high", data.levels.high50], ["Last swing high", data.levels.swing_high], ["Value area high", data.profile.vah], ["Point of control", data.profile.poc], ["Value area low", data.profile.val], ["Last swing low", data.levels.swing_low], ["50-bar low", data.levels.low50]].map(([t, v]: Any) => <tr key={t}><td className="text-dim">{t}</td><td className="num">{px(v)}</td><td className="num text-dim">{v && price ? signed((v / price - 1) * 100, 2, "%") : ""}</td></tr>)}</tbody></table></div></Panel>}
   </div>;

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Any, coin, pct, post, px, signed, time, usd, useApi, words } from "@/lib/api";
 import { Btn, Empty, Lines, More, Panel, regimeKind, Seg, Spark, Stat, Tag, tone, verdictKind, Wait } from "./ui";
 import { Core } from "./core";
+import { ACTIVE, STATE } from "./chart";
 
 export type P = { state: Any; setState: (s: Any) => void; log: Any[]; symbol: string; setSymbol: (s: string) => void; go: (t: string) => void };
 const Side = ({ s }: { s: number }) => <Tag kind={s > 0 ? "good" : "bad"}>{s > 0 ? "Long" : "Short"}</Tag>;
@@ -27,9 +28,16 @@ function Why({ state }: { state: Any }) {
   return <Panel title="Why the main account is not trading"><p className="max-w-[68ch] text-[14px] text-dim">No strategy has passed every validation test, so the main account stays in cash. {state.strategies.EXPERIMENTAL} experimental strategies trade a separate challenger account with simulated money to collect evidence.</p></Panel>;
 }
 
+function Now({ state, setSymbol, go }: P) {
+  const { data, error } = useApi("/api/setups/all", 15000), on = data?.filter((x: Any) => ACTIVE.includes(x.state)), next = data?.length ? Math.min(...data.map((x: Any) => x.next_check)) : 0;
+  return <Panel title="Trade setups right now" right={next ? <span className="text-[13px] text-dim">Next check {time(next)}</span> : undefined}>{!data ? <Empty>{error || "Loading setups"}</Empty> : !on.length ? <Empty>No strategy has an active signal. Open a market&apos;s chart to see which conditions are missing.</Empty> : <div className="scrollx"><table><thead><tr><th>Market</th><th>Side</th><th>Strategy</th><th>Status</th><th>Entry</th><th>Now</th><th>Stop</th><th>Next target</th></tr></thead><tbody>{on.map((x: Any) => { const m = state.markets.find((k: Any) => k.symbol === x.symbol), r = ((m.price - x.entry) * x.side) / Math.abs(x.entry - x.first_stop); return <tr key={x.symbol + x.strategy}><td><button className="min-h-8 font-semibold underline decoration-line underline-offset-4 hover:decoration-cy" onClick={() => { setSymbol(x.symbol); go("charts"); }}>{coin(x.symbol)}</button></td><td><Side s={x.side} /></td><td>{words(x.strategy)}</td><td><Tag kind={STATE[x.state][1]}>{STATE[x.state][0]}</Tag></td><td className="num">{px(x.entry)}</td><td className="num">{px(m.price)} <span className={tone(r)}>{signed(r, 2, "R")}</span></td><td className="num text-dn">{px(x.stop)}</td><td className="num text-up">{px(x.tps[Math.min(x.hit, x.tps.length - 1)])}</td></tr>; })}</tbody></table></div>}
+    {!state.strategies.VALIDATED && <p className="mt-2 text-[13px] text-faint">All of these come from unproven strategies. R is the move so far compared with the distance from entry to the first stop. Press a market to see it on the chart. &quot;Not traded&quot; means the bot holds no position in it.</p>}</Panel>;
+}
+
 export function Command(p: P) {
   const { state, log, go, setSymbol } = p, b = state.books.main, c = state.books.challenger;
   return <div className="space-y-3">
+    <Now {...p} />
     <div className="grid gap-3 lg:grid-cols-[1.25fr_1fr]">
       <Panel><Core state={state} log={log} /></Panel>
       <Panel title="Main paper account">

@@ -142,7 +142,7 @@ def test_api(root, tmp_path, registry, oracle_model):
             if c.get("/api/state").status_code == 200:
                 break
             import time; time.sleep(0.05)
-        for p in ("state", "engines?symbol=ETHUSDT", "oracle", "candles?tf=5m", "candles?tf=15m", "candles?tf=1h", "candles?tf=4h", "liquidity", "decisions", "trades", "equity", "strategies", "incidents", "sizing", "setups?symbol=SOLUSDT", "leverage?lev=20"):
+        for p in ("state", "engines?symbol=ETHUSDT", "oracle", "candles?tf=5m", "candles?tf=15m", "candles?tf=1h", "candles?tf=4h", "liquidity", "decisions", "trades", "equity", "strategies", "incidents", "sizing", "setups?symbol=SOLUSDT", "setups/all", "leverage?lev=20"):
             r = c.get(f"/api/{p}")
             assert r.status_code == 200, (p, r.text[:200])
         assert c.get("/api/engines?symbol=../x").status_code == 404
