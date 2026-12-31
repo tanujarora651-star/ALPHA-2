@@ -130,7 +130,7 @@ def test_observer_and_pause(root, tmp_path, registry, oracle_model):
 def test_api(root, tmp_path, registry, oracle_model):
     e = make(root, tmp_path, registry, oracle_model, hours=1)
     H = {"x-alpha2": "1"}
-    with TestClient(make_app(e, None, "correct horse")) as c:
+    with TestClient(make_app(e, None, "correct horse"), client=("127.0.0.1", 5)) as c:
         for p in ("state", "decisions", "trades", "strategies", "incidents", "equity"):
             assert c.get(f"/api/{p}").status_code == 401, p
         assert c.post("/api/control", json={"action": "kill"}, headers=H).status_code == 401
@@ -150,9 +150,11 @@ def test_api(root, tmp_path, registry, oracle_model):
         assert c.post("/api/limits", json={"daily_loss": 0.5}, headers=H).status_code == 400
         assert c.post("/api/limits", json={"risk_per_trade": 0.001}, headers=H).json()["limits"]["risk_per_trade"] == 0.001
         assert c.post("/api/control", json={"action": "kill"}, headers=H).json()["killed"] is True
+        far = {**H, "x-forwarded-for": "9.9.9.9"}
         for _ in range(8):
-            c.post("/api/login", json={"password": "x"}, headers=H)
-        assert c.post("/api/login", json={"password": "correct horse"}, headers=H).status_code == 429
+            c.post("/api/login", json={"password": "x"}, headers=far)
+        assert c.post("/api/login", json={"password": "correct horse"}, headers=far).status_code == 429
+        assert c.post("/api/login", json={"password": "correct horse"}, headers=H).status_code == 200       # the stranger is locked out, the owner is not
 
 
 def test_live_and_replay_signals_agree(root, registry, oracle_model, tmp_path):

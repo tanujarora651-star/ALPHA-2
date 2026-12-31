@@ -37,7 +37,7 @@ Version 0.1.0, 31 December 2026. This is a first working slice of the full direc
 - Automatic retraining, challenger promotion and strategy-decay alerts. Trades and forecasts are recorded, and forecast accuracy is scored.
 - Quantum Lab. Of the experimental ideas, only a Kalman filter and gradient-boosted trees were tested against simpler models.
 - Neural networks, XGBoost, hidden Markov models, pairs trading, and funding or basis arbitrage.
-- Alerts to a closed app, and automatic backups.
+- Alerts to a closed app, and backups stored away from the server.
 - A public web address.
 
 ## Differences from the directive

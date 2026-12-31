@@ -41,7 +41,7 @@ def make_app(eng: Engine, web: Path | None = None, password: str | None = None) 
         pw = secrets.token_urlsafe(9)
         set_password(eng.db, pw)
         print(f"\n  ALPHA 2 password (shown once): {pw}\n", flush=True)
-    fails: list[float] = []
+    fails: list[tuple[float, str]] = []
     page = web / "index.html" if web else None
     build = hashlib.sha256(page.read_bytes()).hexdigest()[:12] if page and page.exists() else ""     # an open page reloads itself after an update
 
@@ -103,13 +103,16 @@ def make_app(eng: Engine, web: Path | None = None, password: str | None = None) 
     @app.post("/api/login")
     def login(req: Request, resp: Response, body: dict = Body(...)):
         now = time.time()
-        fails[:] = [t for t in fails if t > now - 300]
-        if len(fails) >= 8:
+        who = req.client.host if req.client else ""
+        if who in ("127.0.0.1", "::1"):                      # our own proxy; it appends the real address last
+            who = req.headers.get("x-forwarded-for", who).split(",")[-1].strip()
+        fails[:] = [f for f in fails if f[0] > now - 300]
+        if sum(f[1] == who for f in fails) >= 8 or len(fails) >= 200:      # a stranger's guesses must not lock the owner out
             raise HTTPException(429, "Too many attempts. Wait five minutes")
         p = eng.db.get("password")
         h = hashlib.scrypt(str(body.get("password", ""))[:200].encode(), salt=bytes.fromhex(p["salt"]), n=2**14, r=8, p=1)
         if not hmac.compare_digest(h.hex(), p["hash"]):
-            fails.append(now)
+            fails.append((now, who))
             eng.db.audit("api", "login_failed")
             raise HTTPException(401, "Wrong password")
         t = secrets.token_urlsafe(32)

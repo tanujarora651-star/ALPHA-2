@@ -4,6 +4,16 @@
 
 The bot is one process with one SQLite journal. It needs 1 GB of memory, a clock that stays in sync, and a location where Binance serves futures data. Without futures data it falls back to Binance's public spot prices, and funding, open interest and liquidations are missing.
 
+## Cloud server
+
+On a fresh Ubuntu 24.04 server with 1 GB of memory, as root:
+
+`curl -fsSL https://raw.githubusercontent.com/tanujarora651-star/ALPHA-2/main/deploy/server.sh | sudo bash`
+
+It installs a service that restarts after crashes and reboots, a firewall (only SSH, 80 and 443), HTTPS through Caddy, and a daily checked copy of the account in `/var/backups/alpha2` (14 days, on the same disk). It prints the address and the password once. `alpha2-password` makes a new password, `alpha2-update` installs the newest version, `journalctl -u alpha2` shows the log.
+
+## Your own setup
+
 Before you open it to the internet, put a reverse proxy with HTTPS in front (Caddy or Nginx) that sets `X-Forwarded-Proto`. Phones can only install the app over HTTPS. Do not expose port 8420 directly.
 
 ## Recovery
@@ -19,7 +29,7 @@ Before you open it to the internet, put a reverse proxy with HTTPS in front (Cad
 | No connection at start | It keeps trying and shows the reason in the app |
 | Engine error | Entries are blocked until restart. Existing stops stay |
 
-Back up with `sqlite3 data/live/alpha2.db ".backup backup.db"`, and the same for the two `exchange_*.db` files. Backups are not automatic yet.
+Back up with `sqlite3 data/live/alpha2.db ".backup backup.db"`, and the same for the two `exchange_*.db` files. The server install does this every day (see below).
 
 ## Security
 

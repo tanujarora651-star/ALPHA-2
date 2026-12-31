@@ -31,6 +31,26 @@ jobs:
           for i in $(seq 40); do curl -s localhost:8420/api/health | tee /dev/stderr | grep -q '"ok":true,"stage":"scanning"' && exit 0; sleep 3; done
           docker compose logs; exit 1
         env: { ALPHA2_PASSWORD: ci-only }
+  server:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install as on a real server, twice
+        run: |
+          git config --global --add safe.directory '*'; sudo git config --global --add safe.directory '*'; git branch -f ci-test
+          export ALPHA2_REPO=file://$PWD ALPHA2_REF=ci-test ALPHA2_SITE=localhost ALPHA2_TEST_TLS=1
+          sudo -E bash deploy/server.sh | sed -E 's/(Password: +)[A-Za-z0-9_-]{12}/\1(hidden)/'
+          sudo -E bash deploy/server.sh | tee /tmp/second; grep -q "Password: unchanged" /tmp/second
+      - name: Sign-in, restart after a crash, backup, firewall
+        run: |
+          pw=$(sudo alpha2-password); echo "::add-mask::$pw"
+          curl -skf -c jar -H 'x-alpha2: 1' -H 'content-type: application/json' -d "{\"password\":\"$pw\"}" https://localhost/api/login; grep -q alpha2_session jar
+          curl -skf -b jar https://localhost/api/setups | head -c 200
+          sudo systemctl kill -s KILL alpha2; sleep 45; for i in $(seq 40); do curl -sk https://localhost/api/health | grep '"stage":"scanning"' && break; sleep 3; done; curl -sk https://localhost/api/health | grep '"stage":"scanning"'
+          sudo systemctl start alpha2-backup; sudo find /var/backups/alpha2 -name '*.db' | tee /dev/stderr | grep -c alpha2.db
+          sudo ufw status | grep -q 443; sudo journalctl -u alpha2 --no-pager | grep -ci traceback && exit 1 || true
+      - if: failure()
+        run: sudo journalctl -u alpha2 -u caddy --no-pager -n 60 | grep -vi password
   windows:
     runs-on: windows-latest
     steps:
