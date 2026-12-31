@@ -18,7 +18,6 @@ from . import model as M
 
 G, C, OLD_TRIALS = Gates(), Costs(), 77
 SPAN = ("2021-01", "2025-12")
-KEEP = ["cfg", "family", "symbol", "entry_ts", "exit_ts", "side", "gross_r", "cost_r", "net_r", "reason", "regime", "eligible", "mae_pct", "risk_pct"]
 
 
 def fetch(root: Path):
@@ -83,7 +82,8 @@ def _job(a):
             out[k].append(d.assign(cfg=cid, family=f"{fam}|{m}", symbol=sym))
             if k == "gated":
                 miss[cid] = ms
-    return {k: pd.concat(v, ignore_index=True) for k, v in out.items()}, miss
+    num = dict.fromkeys(("side", "gross_r", "cost_r", "net_r", "mae_pct", "risk_pct"), float) | {"eligible": bool}      # empty frames would turn columns into objects
+    return {k: pd.concat([x.astype(num) for x in v], ignore_index=True) for k, v in out.items()}, miss
 
 
 def judge(name, tr, late, everything, miss, srs):
@@ -96,7 +96,7 @@ def judge(name, tr, late, everything, miss, srs):
         lt = pd.concat([late[(late.cfg == p["cfg"]) & (late.entry_ts >= pd.Timestamp(p["start"], tz="UTC")) & (late.entry_ts < pd.Timestamp(p["start"], tz="UTC") + pd.DateOffset(months=G.fold_months))] for p in picks])
         d = stats.daily_r(o, first, last)
         s.update(deflated_sharpe=stats.deflated_sharpe(d, np.resize(srs, len(srs) + OLD_TRIALS)), positive_folds=float(np.mean([p["mean_r"] > 0 for p in picks])),
-                 one_minute_late=float(lt.net_r.mean()) if len(lt) else None, liquidated_at_50x=float((o.mae_pct >= 1 / 50 - 0.005).mean()), **{f"mean_r_at_{k}x_cost": stress(o, k) for k in (1.5, 2)})
+                 breakeven_cost_bps=float(1e4 * o.gross_r.sum() / (1 / o.risk_pct).sum()), one_minute_late=float(lt.net_r.mean()) if len(lt) else None, liquidated_at_50x=float((o.mae_pct >= 1 / 50 - 0.005).mean()), **{f"mean_r_at_{k}x_cost": stress(o, k) for k in (1.5, 2)})
         r["by_symbol"], r["by_regime"], r["by_year"] = ({str(k): {"n": len(x), "mean_r": float(x.net_r.mean())} for k, x in o.groupby(g)} for g in ("symbol", "regime", o.entry_ts.dt.year))
         r["r_sample"] = [round(float(x), 3) for x in o.net_r.sample(min(400, len(o)), random_state=1)]
     r["gates"] = {k: bool(v) for k, v in {"trades": s["n"] >= G.min_trades, "mean R lower bound": s.get("mean_r_lo", -1) > G.min_mean_r_lower95, "profit factor": (s.get("profit_factor") or 0) >= G.min_profit_factor,
@@ -112,11 +112,14 @@ def judge(name, tr, late, everything, miss, srs):
 
 
 def run(root: Path, out: Path):
+    """Set ALPHA2_REUSE=1 to judge the trades saved by the last run instead of simulating again."""
     t0 = time.time()
     jobs = [(root / "parquet", s, m, tf) for m in M.TFS for tf in M.TFS[m] for s in SYMBOLS]
     with ProcessPoolExecutor(4) as ex:
         res = list(ex.map(_job, jobs))
     D = {k: pd.concat([r[0][k] for r in res], ignore_index=True) for k in ("gated", "late", "all")}
+    for k, v in D.items():
+        v.to_parquet(root / f"trades_{k}.parquet")
     miss = pd.concat([pd.Series(r[1]) for r in res]).groupby(level=0).sum().to_dict()
     span = (pd.Timestamp(G.first_test, tz="UTC"), pd.Timestamp(G.dev_end, tz="UTC") - pd.Timedelta("1D"))
     srs = []
